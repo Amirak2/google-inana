@@ -1066,6 +1066,25 @@ app.post('/api/cart/release-reservation', requireAuth, (req: AuthenticatedReques
   res.json({ success: true });
 });
 
+// Product photos are uploaded one at a time as soon as they are picked, so a product can have
+// many photos without one big request. The photo is moved to object storage before the reply,
+// and the reply carries its permanent /media/products/ address.
+const MAX_PRODUCT_PHOTOS = 100;
+app.post('/api/admin/uploads', requireAdminAuth, (req: AuthenticatedRequest, res: Response) => {
+  const image = req.body?.image;
+  if (typeof image !== 'string' || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 4_000_000) {
+    res.status(400).json({ error: 'عکس معتبر نیست. یک عکس JPG، PNG یا WebP انتخاب کنید.' });
+    return;
+  }
+  // Uploaded photos already moved to storage only keep a short address; drop those older than a day.
+  const dayAgo = Date.now() - 86_400_000;
+  for (const [id, record] of store.map<{ image: string; createdAt: number }>('uploads')) {
+    if (record.createdAt < dayAgo && !record.image.startsWith('data:')) store.map('uploads').delete(id);
+  }
+  store.set('uploads', `upload-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`, { image, createdAt: Date.now() });
+  res.json({ url: image });
+});
+
 app.post('/api/admin/products', requireAdminAuth, (req: AuthenticatedRequest, res: Response) => {
   const titleVal = validateString(req.body.title || 'محصول جدید اینانا', 'عنوان محصول', 2, 150);
   if (!titleVal.isValid) {
@@ -1137,7 +1156,7 @@ app.post('/api/admin/products', requireAdminAuth, (req: AuthenticatedRequest, re
     additionalCost: Math.max(0, Number(req.body.additionalCost) || 0),
     stoneCost: Math.max(0, Number(req.body.stoneCost) || 0),
     discountPercent: discountVal.value ?? 0,
-    images: Array.isArray(req.body.images) && req.body.images.length > 0 ? req.body.images.slice(0, 8) : [
+    images: Array.isArray(req.body.images) && req.body.images.length > 0 ? req.body.images.slice(0, MAX_PRODUCT_PHOTOS) : [
       'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=800&q=85',
     ],
     description: req.body.description ? String(req.body.description).slice(0, 2000) : isFixedPrice ? 'توضیحات محصول مرواریدی' : 'توضیحات محصول طلای لوکس اینانا',
