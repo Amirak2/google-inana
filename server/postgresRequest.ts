@@ -41,6 +41,7 @@ async function clearFailedOtp(sms: Sms, load: typeof PostgresStore.load) {
 export function requestBuckets(pathname: string): string[] {
   const buckets = ['products', 'migrations', 'market', 'settings', 'collections', 'users', 'logs', 'revoked', 'rateLimits', 'media', 'phoneClaims'];
   if (pathname.startsWith('/api/auth/')) buckets.push('otp', 'phoneOtp');
+  if (pathname === '/api/admin/uploads') buckets.push('uploads');
   if (pathname.includes('/favorites')) buckets.push('favorites');
   if (/^\/api\/(notifications|orders|admin)(\/|$)/.test(pathname)) buckets.push('notifications', 'notificationReads');
   if (/^\/api\/(orders|admin)(\/|$)/.test(pathname)) buckets.push('smsOutbox');
