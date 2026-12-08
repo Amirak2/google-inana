@@ -49,6 +49,7 @@ export interface Product {
   collection: string;
   pricingMode?: 'gold' | 'fixed' | 'tokeniko';
   tokenikoId?: string;
+  tokenikoMarkupPercent?: number;
   tokenikoQuote?: { priceRial: number; expiresAt: number } | null;
   fixedPrice?: number; // Toman; independent of the gold rate, making charge and gold profit.
   pearlPrice?: number; // Fixed pearl component in Toman; excluded from gold fees.

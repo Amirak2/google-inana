@@ -16,7 +16,12 @@ export const DEFAULT_SETTINGS: PricingSettings = {
   bankSheba: 'IR-120170000000108876543210',
 };
 
-export const TOKENIKO_PROFIT_PERCENT = 7;
+export const DEFAULT_TOKENIKO_MARKUP_PERCENT = 7;
+export const MAX_TOKENIKO_MARKUP_PERCENT = 100;
+
+export function isTokenikoMarkupPercent(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_TOKENIKO_MARKUP_PERCENT;
+}
 
 export function productPriceReady(product: Product, goldPricePerGram: number): boolean {
   if (product.pricingMode === 'tokeniko') {
@@ -37,11 +42,13 @@ export function calculateProductPrice(
 ): CalculatedPriceBreakdown {
   if (product.pricingMode === 'fixed' || product.pricingMode === 'tokeniko') {
     const external = product.pricingMode === 'tokeniko';
+    const markupPercent = isTokenikoMarkupPercent(product.tokenikoMarkupPercent)
+      ? product.tokenikoMarkupPercent : DEFAULT_TOKENIKO_MARKUP_PERCENT;
     const quote = product.tokenikoQuote;
     const sourcePrice = quote && Number.isSafeInteger(quote.priceRial) && quote.priceRial >= 10 && quote.expiresAt > Date.now()
       ? quote.priceRial / 10 : 0;
     const fixedPrice = external
-      ? sourcePrice * (100 + TOKENIKO_PROFIT_PERCENT) / 100
+      ? sourcePrice * (100 + markupPercent) / 100
       : Number.isFinite(product.fixedPrice) ? Math.max(0, product.fixedPrice || 0) : 0;
     const discountPercent = external ? 0 : Math.min(90, Math.max(0, product.discountPercent || 0));
     const discountAmount = fixedPrice * discountPercent / 100;
@@ -50,7 +57,7 @@ export function calculateProductPrice(
       baseGoldValue: 0,
       effectiveMakingChargePercent: 0,
       makingChargeAmount: 0,
-      profitPercent: external ? TOKENIKO_PROFIT_PERCENT : 0,
+      profitPercent: external ? markupPercent : 0,
       profitAmount: external ? finalPrice - Math.round(sourcePrice) : 0,
       taxPercent: 0,
       taxAmount: 0,

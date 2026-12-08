@@ -63,11 +63,26 @@ assert.equal((await request(`/api/admin/collections/${collection.body.id}`, 'DEL
 assert.equal((await request(`/api/admin/products/${id}/pricing`, 'PATCH', { discountPercent: 40 })).status, 400);
 const forgedQuote = { priceRial: 10, expiresAt: Date.now() + 600000 };
 assert.equal((await request(`/api/admin/products/${id}`, 'PUT', { tokenikoQuote: forgedQuote })).body.calculatedPrice, 40_538_020);
+assert.equal((await request('/api/admin/products', 'POST', { ...draft, tokenikoMarkupPercent: -1 })).status, 400);
+assert.equal((await request(`/api/admin/products/${id}`, 'PUT', { tokenikoMarkupPercent: 101 })).status, 400);
+assert.equal((await request(`/api/admin/products/${id}`, 'PUT', { tokenikoMarkupPercent: '8.75' })).status, 400);
+const zeroMarkup = await request(`/api/admin/products/${id}`, 'PUT', { tokenikoMarkupPercent: 0 });
+assert.equal(zeroMarkup.status, 200);
+assert.equal(zeroMarkup.body.calculatedPrice, 37_886_000);
+const customGold = await request(`/api/admin/products/${id}`, 'PUT', { tokenikoMarkupPercent: 8.75 });
+assert.equal(customGold.status, 200);
+assert.equal(customGold.body.calculatedPrice, 41_201_025);
+assert.equal(store.get('products', id).tokenikoMarkupPercent, 8.75);
 
-const silverProduct = await request('/api/admin/products', 'POST', { ...draft, title: 'شمش آزمایشی نقره', tokenikoId: silverId });
+const silverProduct = await request('/api/admin/products', 'POST', {
+  ...draft, title: 'شمش آزمایشی نقره', tokenikoId: silverId, tokenikoMarkupPercent: 12.5,
+});
 assert.equal(silverProduct.status, 201);
 assert.equal(silverProduct.body.category, 'شمش نقره');
-assert.equal(silverProduct.body.calculatedPrice, 1_918_510);
+assert.equal(silverProduct.body.calculatedPrice, 2_017_125);
+assert.equal((await request(`/api/admin/products/${silverProduct.body.id}`, 'PUT', { description: 'ویرایش توضیحات' })).body.tokenikoMarkupPercent, 12.5);
+const bars = await request('/api/admin/tokeniko/bars');
+assert.equal(bars.body.find(bar => bar.id === silverId).tokenikoQuote.priceRial, silver.SellPrice);
 const current = (await request('/api/products')).body;
 assert.deepEqual(current.filter(product => product.pricingMode !== 'tokeniko'), before, 'Ordinary and fixed-price products stay identical');
 assert.equal(calls, 1, 'The feed is shared by catalog and admin requests');
@@ -78,7 +93,7 @@ assert.ok(ordinary && fixed);
 const items = [goldProduct.body, silverProduct.body, ordinary].map(product => ({ productId: product.id, quantity: 1 }));
 const quote = await request('/api/orders/quote', 'POST', { items });
 assert.equal(quote.status, 200, JSON.stringify(quote.body));
-assert.equal(quote.body.totalPrice, 40_538_020 + 1_918_510 + ordinary.calculatedPrice);
+assert.equal(quote.body.totalPrice, 41_201_025 + 2_017_125 + ordinary.calculatedPrice);
 assert.equal(quote.body.totalWeight, ordinary.weight);
 assert.equal(quote.body.items[0].goldPriceAtOrder, 0);
 assert.equal(quote.body.items[1].goldSale, undefined);
@@ -89,6 +104,8 @@ const orderBody = {
   items, paymentMethod: 'card_to_card', paymentReceiptImage: 'data:image/png;base64,' + png.toString('base64'),
 };
 assert.equal((await request('/api/orders', 'POST', orderBody)).status, 400, 'Bullion requires a server quote');
+const changedAfterQuote = await request(`/api/admin/products/${id}`, 'PUT', { tokenikoMarkupPercent: 20 });
+assert.equal(changedAfterQuote.body.calculatedPrice, 45_463_200);
 const realNow = Date.now;
 try {
   unavailable = true;

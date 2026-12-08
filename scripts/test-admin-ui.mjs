@@ -49,7 +49,10 @@ globalThis.fetch=async (url,options={})=>{
     return Response.json(collection);
   }
   if (url === '/api/admin/tokeniko/bars') {
-    return Response.json([{ id: bullionSourceId, title: 'شمش نقره آزمایشی', grams: 2.5, metal: 'silver', finalPrice: 1918510 }]);
+    return Response.json([{
+      id: bullionSourceId, title: 'شمش نقره آزمایشی', grams: 2.5, metal: 'silver',
+      tokenikoQuote: { priceRial: 17930000, expiresAt: Date.now() + 30000 },
+    }]);
   }
   if(url==='/api/settings') return Response.json(settings);
   if(url==='/api/gold-price') return Response.json(gold);
@@ -250,6 +253,14 @@ try {
   assert.equal(field('موجودی محصول').value, '0');
   assert.equal(document.querySelector('[aria-label="کالکشن محصول"]').value, 'INANA BULLION');
   assert.equal(field('اجرت محصول'), null, 'Bullion has no jewelry markup controls');
+  const markupInput = document.querySelector('#tokeniko-markup');
+  assert.equal(markupInput.value, '7');
+  await input(markupInput, 12.5);
+  assert.ok(document.body.textContent.includes('قیمت فروش با این درصد'));
+  await click(button('افزودن با آدرس تصویر'));
+  await input(document.querySelector('input[aria-label="آدرس تصویر ۱"]'), 'https://local.test/silver.webp');
+  await submit(document.querySelector('form'));
+  assert.equal(mutations.findLast(m => m.method === 'POST' && m.url === '/api/admin/products').body.tokenikoMarkupPercent, 12.5);
    console.log('PASS: real admin UI, draft/save recovery, archive safety, decimal calculator, exact one-hour quotation text, discount preservation and clipboard retry.');
 } finally {
   await act(async()=>root.unmount());globalThis.fetch=originalFetch;dom.window.close();await unlink(output);
