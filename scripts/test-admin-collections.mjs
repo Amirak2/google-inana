@@ -62,6 +62,6 @@ assert.ok(db.get('products', pearl.id), 'Products are never deleted with a colle
 assert.equal((await request('/api/admin/collections/missing', 'DELETE')).status, 404);
 
 const admin_ui = await readFile(new URL('../src/components/AdminDashboard.tsx', import.meta.url), 'utf8');
-assert.ok(admin_ui.includes("{ id: 'collections', label: 'کالکشن‌ها', icon: Layers }") && admin_ui.includes('<AdminCollections />'));
+assert.ok(admin_ui.includes("{ id: 'collections', label: 'کالکشن‌ها', icon: Layers }") && admin_ui.includes('<AdminCollections '));
 assert.ok(admin_ui.includes('<option value="">بدون کالکشن</option>'), 'The product form picks a collection from the list');
 console.log('PASS: admin can add, rename (moving products), reorder and delete collections; the site shows them in order.');

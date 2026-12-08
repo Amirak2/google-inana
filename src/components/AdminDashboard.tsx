@@ -62,6 +62,8 @@ import { formatToman, formatWeight, toPersianDigits } from '../utils/persianForm
 import { calculateProductPrice, calculateCustomGoldQuotation } from '../utils/pricingEngine';
 import { SystemLogsViewer } from './SystemLogsViewer';
 import { AdminCollections } from './AdminCollections';
+import { TokenikoBarPicker } from './TokenikoBarPicker';
+import type { CollectionInfo } from '../types';
 import { getAuthHeaders } from '../utils/authHelper';
 
 export const AdminDashboard: React.FC = () => {
@@ -90,12 +92,12 @@ export const AdminDashboard: React.FC = () => {
 
   // Direct Product Pricing State
   const [selectedProductId, setSelectedProductId] = useState<string>(
-    products.find((product) => product.pricingMode !== 'fixed')?.id || 'inana-letter-f'
+    products.find((product) => product.pricingMode !== 'fixed' && product.pricingMode !== 'tokeniko')?.id || 'inana-letter-f'
   );
   const [productSearchQuery, setProductSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
 
-  const goldProducts = products.filter(product => product.pricingMode !== 'fixed');
+  const goldProducts = products.filter(product => product.pricingMode !== 'fixed' && product.pricingMode !== 'tokeniko');
   const selectedProduct = goldProducts.find(product => product.id === selectedProductId) || goldProducts[0] || null;
   const pricingDraft = useAdminDraft({
     singleMakingCharge: selectedProduct?.customMakingChargePercent ?? settings.globalMakingChargePercent ?? 20,
@@ -292,6 +294,11 @@ export const AdminDashboard: React.FC = () => {
     e.preventDefault();
     setProductFormError(null);
     const isFixedPrice = productForm.pricingMode === 'fixed';
+    const isTokeniko = productForm.pricingMode === 'tokeniko';
+    if (isTokeniko && (!productForm.tokenikoId || !productForm.images?.length)) {
+      setProductFormError('شمش توکنیکو و عکس محصول را انتخاب کنید.');
+      return;
+    }
     if (!productForm.title?.trim() || (!isFixedPrice && (!productForm.weight || Number(productForm.weight) <= 0))) {
       setProductFormError('لطفاً عنوان و وزن معتبر برای محصول را وارد فرمایید.');
       return;
@@ -317,7 +324,8 @@ export const AdminDashboard: React.FC = () => {
         slug: productForm.title?.toLowerCase().replace(/\s+/g, '-') || `prod-${Date.now()}`,
         category: productForm.category || 'پلاک و مدال',
         collection: productForm.collection || '',
-        pricingMode: isFixedPrice ? 'fixed' : 'gold',
+        pricingMode: productForm.pricingMode ?? 'gold',
+        tokenikoId: isTokeniko ? productForm.tokenikoId : undefined,
         fixedPrice: isFixedPrice ? Number(productForm.fixedPrice) : undefined,
         pearlPrice: isFixedPrice ? 0 : numberOrDefault(productForm.pearlPrice, 0),
         weight: isFixedPrice ? 0 : Number(productForm.weight) || 1,
@@ -380,6 +388,18 @@ export const AdminDashboard: React.FC = () => {
     setProductForm(structuredClone(prod));
     setProductFormError(null);
     setIsEditingProduct(true);
+    setActiveAdminTab('products');
+    window.scrollTo({ top: 200, behavior: 'smooth' });
+  };
+
+  const startAddBar = (collection: CollectionInfo) => {
+    productBaseline.current = null;
+    setIsEditingProduct(false);
+    setProductFormError(null);
+    setProductForm({
+      pricingMode: 'tokeniko', collection: collection.name, title: '', category: 'شمش طلا',
+      weight: 0, stock: 0, discountPercent: 0, images: [],
+    });
     setActiveAdminTab('products');
     window.scrollTo({ top: 200, behavior: 'smooth' });
   };
@@ -699,7 +719,7 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
         {/* TAB 1: DIRECT SINGLE-PRODUCT MAKING CHARGE & PROFIT CONFIGURATOR (MAIN) */}
         {/* ========================================================================= */}
         {activeAdminTab === 'accounting' && <AccountingDashboard />}
-        {activeAdminTab === 'collections' && <AdminCollections />}
+        {activeAdminTab === 'collections' && <AdminCollections onAddBar={startAddBar} onEditProduct={startEditProduct} />}
         {activeAdminTab === 'direct-pricing' && (
           <div className="space-y-8">
             {/* Top Notification Banner */}
@@ -1283,10 +1303,19 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                   <select
                     value={productForm.pricingMode || 'gold'}
                     onChange={(e) => {
-                      const mode = e.target.value as 'gold' | 'fixed';
+                      const mode = e.target.value as NonNullable<Product['pricingMode']>;
+                      if (mode === 'tokeniko') {
+                        const tokenikoCollection = collections.find(collection => collection.priceSource === 'tokeniko');
+                        if (tokenikoCollection) setProductForm({
+                          ...productForm, pricingMode: mode, collection: tokenikoCollection.name,
+                          category: 'شمش طلا', tokenikoId: '', weight: 0, discountPercent: 0, letter: '',
+                        });
+                        return;
+                      }
                       setProductForm({
                         ...productForm,
                         pricingMode: mode,
+                        tokenikoId: '',
                         category: mode === 'fixed' ? 'گردنبند مروارید' : 'پلاک طلا',
                         collection: mode === 'fixed' ? 'INANA PEARLS' : '',
                         weight: mode === 'fixed' ? 0 : 1,
@@ -1298,6 +1327,7 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                   >
                     <option value="gold">طلا یا ترکیب مروارید و طلا؛ نرخ روز</option>
                     <option value="fixed">مروارید؛ قیمت ثابت</option>
+                    {(productForm.pricingMode === 'tokeniko' || collections.some(collection => collection.priceSource === 'tokeniko')) && <option value="tokeniko">شمش؛ توکنیکو + ۷٪</option>}
                   </select>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1324,7 +1354,7 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                       onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
                       className="w-full bg-[#060B14] border border-slate-700 focus:border-[#D4AF37] rounded-xl px-3.5 py-2.5 text-white outline-none cursor-pointer"
                     >
-                      {CATEGORIES_LIST.map((cat) => (
+                      {[...new Set([...CATEGORIES_LIST, ...(productForm.pricingMode === 'tokeniko' ? ['شمش طلا', 'شمش نقره'] : [])])].map((cat) => (
                         <option key={cat} value={cat}>
                           {cat}
                         </option>
@@ -1342,8 +1372,8 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                       }
                       className="w-full bg-[#060B14] border border-slate-700 focus:border-[#D4AF37] rounded-xl px-3.5 py-2.5 text-white outline-none"
                     >
-                      <option value="">بدون کالکشن</option>
-                      {collections.map(collection => <option key={collection.id} value={collection.name}>{collection.titleFa} ({collection.name})</option>)}
+                      {productForm.pricingMode !== 'tokeniko' && <option value="">بدون کالکشن</option>}
+                      {collections.filter(collection => (collection.priceSource === 'tokeniko') === (productForm.pricingMode === 'tokeniko')).map(collection => <option key={collection.id} value={collection.name}>{collection.titleFa} ({collection.name})</option>)}
                       {productForm.collection && !collections.some(collection => collection.name === productForm.collection) && <option value={productForm.collection}>{productForm.collection} (کالکشن حذف‌شده)</option>}
                     </select>
                     <p className="mt-1 text-[11px] text-slate-400">کالکشن جدید را از بخش «کالکشن‌ها» در همین پنل بسازید.</p>
@@ -1352,7 +1382,13 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
 
                 {/* Fixed-price products never use the gold rate, making charge or gold profit. */}
                 <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 bg-[#060B14] p-4 rounded-2xl border border-slate-800">
-                  {productForm.pricingMode === 'fixed' ? (
+                  {productForm.pricingMode === 'tokeniko' ? (
+                    <TokenikoBarPicker key={productForm.id ?? 'new-tokeniko'} value={productForm.tokenikoId} onSelect={bar =>
+                      setProductForm(previous => ({
+                        ...previous, tokenikoId: bar.id, title: previous.title?.trim() ? previous.title : bar.title,
+                        weight: bar.grams, category: bar.metal === 'gold' ? 'شمش طلا' : 'شمش نقره',
+                      }))} />
+                  ) : productForm.pricingMode === 'fixed' ? (
                     <div className="col-span-2 sm:col-span-3">
                       <label className="block text-[#D4AF37] font-bold mb-1">قیمت ثابت (تومان): *</label>
                       <input
@@ -1424,7 +1460,7 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                   </div>
                   </>}
 
-                  <div>
+                  {productForm.pricingMode !== 'tokeniko' && <div>
                     <label className="block text-rose-400 font-bold mb-1">درصد تخفیف (%):</label>
                     <input
                       type="number"
@@ -1441,7 +1477,7 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                       }
                       className="w-full bg-[#0A1120] border border-rose-500/50 focus:border-rose-400 rounded-xl px-3 py-2 text-white font-bold outline-none"
                     />
-                  </div>
+                  </div>}
 
                   <div>
                     <label className="block text-slate-300 font-semibold mb-1">تعداد موجودی:</label>
@@ -1564,10 +1600,10 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                         <td className="py-2.5 px-2 text-slate-400">{p.sku}</td>
                         <td className="py-2.5 px-2 text-[#D4AF37]">{p.category}</td>
                         <td className="py-2.5 px-2 font-medium">{p.pricingMode === 'fixed' ? '—' : formatWeight(p.weight)}</td>
-                        <td className="py-2.5 px-2 font-bold text-[#D4AF37]">{p.pricingMode === 'fixed' ? '—' : `${makingCharge}٪`}</td>
-                        <td className="py-2.5 px-2 font-bold text-emerald-400">{p.pricingMode === 'fixed' ? '—' : `${profit}٪`}</td>
+                        <td className="py-2.5 px-2 font-bold text-[#D4AF37]">{p.pricingMode === 'fixed' || p.pricingMode === 'tokeniko' ? '—' : `${makingCharge}٪`}</td>
+                        <td className="py-2.5 px-2 font-bold text-emerald-400">{p.pricingMode === 'tokeniko' ? '۷٪' : p.pricingMode === 'fixed' ? '—' : `${profit}٪`}</td>
                         <td className="py-2.5 px-2 font-bold text-white">
-                          {formatToman(priceBreakdown.finalPrice)}{p.pricingMode === 'fixed' ? ' (ثابت)' : ''}
+                          {p.pricingMode === 'tokeniko' && !priceBreakdown.finalPrice ? 'قیمت در دسترس نیست' : formatToman(priceBreakdown.finalPrice)}{p.pricingMode === 'fixed' ? ' (ثابت)' : ''}
                         </td>
                         <td className="py-2.5 px-2">
                           <span

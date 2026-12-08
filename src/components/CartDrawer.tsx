@@ -32,7 +32,8 @@ import confetti from 'canvas-confetti';
 import { useGoldStore } from '../context/GoldStoreContext';
 import { useAuth } from '../context/AuthContext';
 import { formatToman, formatWeight, toPersianDigits } from '../utils/persianFormatter';
-import { calculateProductPrice, priceBeforeDiscount } from '../utils/pricingEngine';
+import { calculateProductPrice, priceBeforeDiscount, productPriceReady } from '../utils/pricingEngine';
+import type { Product } from '../types';
 import { Order } from '../types';
 import { getAuthHeaders } from '../utils/authHelper';
 import { sizedImage } from '../utils/productImages';
@@ -56,8 +57,15 @@ const normalizeIranianMobile = (value: string) => {
 };
 
 const AccountCartDrawer: React.FC = () => {
-  const { cart, isCartOpen, setIsCartOpen, removeFromCart, updateCartQuantity, setCartLockColor, clearCart, goldPrice, settings, refreshProducts } =
+  const { cart: storedCart, products = [], isCartOpen, setIsCartOpen, removeFromCart, updateCartQuantity, setCartLockColor, clearCart, goldPrice, settings, refreshProducts } =
     useGoldStore();
+  const cart = storedCart.map(item => {
+    const latest = products.find(product => product.id === item.product.id);
+    if (latest?.pricingMode === 'tokeniko' || item.product.pricingMode === 'tokeniko') {
+      return { ...item, product: latest || { ...item.product, tokenikoQuote: null } };
+    }
+    return item;
+  });
   const { userProfile, currentUser, openAuthModal } = useAuth();
   const isAuthenticated = !!(currentUser || userProfile);
 
@@ -100,7 +108,7 @@ const AccountCartDrawer: React.FC = () => {
   // Invalidate price quote whenever items or quantities in cart change
   useEffect(() => {
     setActiveQuote(null);
-  }, [cart]);
+  }, [storedCart]);
 
   // Countdown uses the server's ten-minute reservation deadline.
   useEffect(() => {
@@ -179,8 +187,9 @@ const AccountCartDrawer: React.FC = () => {
   }, [isAuthenticated, showAuthRequiredModal]);
 
   if (!isCartOpen) return null;
-  const hasGoldProducts = cart.some((item) => item.product.pricingMode !== 'fixed');
-  const priceReady = !hasGoldProducts || goldPrice.pricePerGram > 0;
+  const usesGoldPrice = (product: Product) => product.pricingMode !== 'fixed' && product.pricingMode !== 'tokeniko';
+  const hasGoldProducts = cart.some(({ product }) => usesGoldPrice(product));
+  const priceReady = cart.every(({ product }) => productPriceReady(product, goldPrice.pricePerGram));
 
   // Calculate real-time cart summary
   let totalWeight = 0;
@@ -191,7 +200,7 @@ const AccountCartDrawer: React.FC = () => {
     const unitPrice = breakdown.finalPrice;
     const itemTotal = unitPrice * item.quantity;
     const oldUnitPrice = priceBeforeDiscount(item.product, breakdown);
-    if (item.product.pricingMode !== 'fixed') totalWeight += item.product.weight * item.quantity;
+    if (usesGoldPrice(item.product)) totalWeight += item.product.weight * item.quantity;
     subtotalPrice += itemTotal;
 
     return {
@@ -293,7 +302,9 @@ const AccountCartDrawer: React.FC = () => {
 
   const handleProceedToPayment = () => {
     if (!priceReady) {
-      setFormError('نرخ لحظه‌ای طلا هنوز دریافت نشده است. لطفاً چند لحظه صبر کنید.');
+      setFormError(cart.some(({ product }) => product.pricingMode === 'tokeniko' && !productPriceReady(product, 0))
+        ? 'قیمت شمش فعلاً در دسترس نیست. کمی بعد دوباره تلاش کنید.'
+        : 'قیمت همهٔ محصولات دریافت نشده است. لطفاً چند لحظه صبر کنید.');
       return;
     }
     if (!isAuthenticated) {
@@ -576,7 +587,7 @@ const AccountCartDrawer: React.FC = () => {
               <span>نرخ مبنای محاسبه</span>
             </span>
             <span className="font-bold text-[#E6CA65]">
-              {priceReady ? `${formatToman(goldPrice.pricePerGram)} / گ` : 'در حال دریافت نرخ...'}
+              {goldPrice.pricePerGram > 0 ? `${formatToman(goldPrice.pricePerGram)} / گ` : 'در حال دریافت نرخ...'}
             </span>
           </div>}
 
@@ -685,7 +696,7 @@ const AccountCartDrawer: React.FC = () => {
                             <span className="flex flex-col">
                               {priceReady && item.oldTotal && <s className="text-[10px] text-slate-400" aria-label="قیمت قبل از تخفیف">{formatToman(item.oldTotal)}</s>}
                               <span className="text-xs font-bold text-white gold-gradient-text">
-                                {priceReady ? formatToman(item.itemTotal) : 'در حال محاسبه...'}
+                                {productPriceReady(item.product, goldPrice.pricePerGram) ? formatToman(item.itemTotal) : 'قیمت در دسترس نیست'}
                               </span>
                             </span>
 
@@ -1365,9 +1376,8 @@ const AccountCartDrawer: React.FC = () => {
                 <div className="flex justify-between items-baseline pt-2 border-t border-slate-700/80">
                   <span className="text-sm font-bold text-white">مبلغ قابل پرداخت:</span>
                   <span className="text-lg sm:text-xl font-extrabold text-white gold-gradient-text">
-                    {priceReady
-                      ? formatToman(checkoutStep === 'payment' && activeQuote ? activeQuote.totalPrice : subtotalPrice)
-                      : 'در حال محاسبه...'}
+                    {checkoutStep === 'payment' && activeQuote ? formatToman(activeQuote.totalPrice)
+                      : priceReady ? formatToman(subtotalPrice) : 'قیمت در دسترس نیست'}
                   </span>
                 </div>
               </div>

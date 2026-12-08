@@ -12,7 +12,7 @@ import { Product } from '../types';
 import { descriptionText } from '../utils/descriptionText';
 import { useGoldStore } from '../context/GoldStoreContext';
 import { formatToman, formatWeight, toPersianDigits } from '../utils/persianFormatter';
-import { calculateProductPrice, priceBeforeDiscount } from '../utils/pricingEngine';
+import { calculateProductPrice, priceBeforeDiscount, productPriceReady } from '../utils/pricingEngine';
 import { productPath } from '../utils/siteRoutes';
 import { productWeightOptions, productAvailability } from '../utils/productVariants';
 import { ProductImageViewer } from './ProductImageViewer';
@@ -50,7 +50,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
 
   const favorite = isFavorite(product.id);
   const isFixed = product.pricingMode === 'fixed';
-  const priceReady = isFixed ? (product.fixedPrice ?? 0) > 0 : goldPrice.pricePerGram > 0;
+  const isTokeniko = product.pricingMode === 'tokeniko';
+  const priceReady = productPriceReady(product, goldPrice.pricePerGram);
+  const priceUnavailable = isTokeniko ? 'قیمت شمش در دسترس نیست' : 'در حال دریافت نرخ...';
   const priceBreakdown = calculateProductPrice(product, goldPrice.pricePerGram, settings);
   const finalPrice = priceBreakdown.finalPrice;
   const oldPrice = priceBeforeDiscount(product, priceBreakdown);
@@ -76,9 +78,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
 
   // Telegram direct support message
   const telegramUrl = `https://t.me/estella_shopee?text=${encodeURIComponent(
-    `با سلام. من مایل به ثبت سفارش/استعلام محصول «${product.title}» با کد ${product.sku}${isFixed ? '' : ` به وزن ${product.weight} گرم`} و قیمت ${formatToman(
-      finalPrice
-    )} از گالری اینانا هستم.`
+    `با سلام. من مایل به ثبت سفارش/استعلام محصول «${product.title}» با کد ${product.sku}${isFixed ? '' : ` به وزن ${product.weight} گرم`}${priceReady ? ` و قیمت ${formatToman(finalPrice)}` : ''} از گالری اینانا هستم.`
   )}`;
 
   return (
@@ -127,7 +127,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
                   onClick={() => { setQuantity(1); setSelectedImageIndex(0); setQuickViewProduct(option); }}
                   className={`rounded-xl border px-3 py-2 text-sm ${product.id === option.id ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#E6CA65]' : 'border-slate-600 text-slate-200'}`}>
                   <span className="block font-bold">{toPersianDigits(Math.round(option.weight * 1000))} سوت</span>
-                  <span className="block text-xs mt-1">{priceReady ? formatToman(calculateProductPrice(option, goldPrice.pricePerGram, settings).finalPrice) : 'در حال دریافت نرخ...'}</span>
+                  <span className="block text-xs mt-1">{productPriceReady(option, goldPrice.pricePerGram) ? formatToman(calculateProductPrice(option, goldPrice.pricePerGram, settings).finalPrice) : priceUnavailable}</span>
                   <span className="block text-xs mt-1">{productAvailability(option) > 0 ? `${toPersianDigits(productAvailability(option))} عدد موجود` : 'ناموجود'}</span>
                 </button>
               ))}
@@ -177,7 +177,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
           <div className="lg:hidden -mt-1 px-1">
               <h1 id="product-detail-title" className="text-lg font-extrabold text-white leading-7">{product.title}</h1>
               {oldPriceTag(1)}
-              <p className="mt-1 text-base font-bold text-[#E6CA65]">{priceReady ? formatToman(finalPrice) : 'در حال دریافت نرخ...'}</p>
+              <p className="mt-1 text-base font-bold text-[#E6CA65]">{priceReady ? formatToman(finalPrice) : priceUnavailable}</p>
           </div>
           {/* Details & Pricing Column (7 Cols) */}
           <div className="lg:col-span-7 flex flex-col justify-between">
@@ -185,7 +185,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
               <div className="flex items-center gap-2 mb-2">
                 <span className="text-xs text-[#E6CA65] font-semibold">{product.category}</span>
                 <span className="text-slate-500">•</span>
-                <span className="text-xs text-slate-300">{product.purity}{isFixed ? '' : ' (استاندارد ۷۵۰)'}</span>
+                <span className="text-xs text-slate-300">{product.purity}{isFixed || isTokeniko ? '' : ' (استاندارد ۷۵۰)'}</span>
               </div>
 
               <h2 className="hidden lg:block text-3xl font-extrabold text-white mb-4">
@@ -196,9 +196,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
               <div className="bg-[#0A1224] border border-[#D4AF37]/30 rounded-2xl p-3.5 mb-6 flex items-center justify-between text-xs shadow-sm">
                 <div className="flex items-center gap-2 text-slate-200">
                   <Sparkles className="w-4 h-4 text-[#D4AF37]" />
-                  <span>{isFixed ? 'قیمت این محصول ثابت است و به نرخ طلا وابسته نیست.' : 'قیمت این محصول با توجه به قیمت روز طلا محاسبه شده است.'}</span>
+                  <span>{isTokeniko ? 'قیمت روز این شمش از توکنیکو دریافت می‌شود.' : isFixed ? 'قیمت این محصول ثابت است و به نرخ طلا وابسته نیست.' : 'قیمت این محصول با توجه به قیمت روز طلا محاسبه شده است.'}</span>
                 </div>
-                {!isFixed && <span className="text-[#E6CA65] font-bold">
+                {!isFixed && !isTokeniko && <span className="text-[#E6CA65] font-bold">
                   نرخ ۱۸ عیار: {priceReady ? formatToman(goldPrice.pricePerGram) : 'در حال دریافت...'}
                 </span>}
               </div>
@@ -283,7 +283,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
             <div className="min-w-0">
               <span className="text-[11px] text-slate-400">{isFixed ? 'قیمت ثابت' : 'قیمت روز'}{quantity > 1 ? ` / ${toPersianDigits(quantity)} عدد` : ''}</span>
               {oldPriceTag(quantity)}
-              <p className="text-base sm:text-xl font-extrabold text-[#E6CA65]">{priceReady ? formatToman(finalPrice * quantity) : 'در حال دریافت نرخ...'}</p>
+              <p className="text-base sm:text-xl font-extrabold text-[#E6CA65]">{priceReady ? formatToman(finalPrice * quantity) : priceUnavailable}</p>
             </div>
             {(product.availableStock ?? product.stock ?? 0) > 0 && (
               <div className="flex shrink-0 items-center rounded-xl bg-[#13254A] border border-slate-600">
@@ -300,7 +300,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
             disabled={!priceReady || (product.availableStock ?? product.stock ?? 0) <= 0}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] via-[#C5A059] to-[#AA822A] py-3 text-sm font-bold text-slate-950 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed">
             <ShoppingBag className="h-4 w-4" />
-            {!priceReady ? 'در حال دریافت نرخ طلا' : (product.availableStock ?? product.stock ?? 0) <= 0 ? 'اتمام موجودی' : 'افزودن به سبد خرید'}
+            {!priceReady ? priceUnavailable : (product.availableStock ?? product.stock ?? 0) <= 0 ? 'اتمام موجودی' : 'افزودن به سبد خرید'}
           </button>
         </div>
       </div>

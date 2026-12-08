@@ -16,6 +16,16 @@ export const DEFAULT_SETTINGS: PricingSettings = {
   bankSheba: 'IR-120170000000108876543210',
 };
 
+export const TOKENIKO_PROFIT_PERCENT = 7;
+
+export function productPriceReady(product: Product, goldPricePerGram: number): boolean {
+  if (product.pricingMode === 'tokeniko') {
+    const quote = product.tokenikoQuote;
+    return !!quote && Number.isSafeInteger(quote.priceRial) && quote.priceRial >= 10 && quote.expiresAt > Date.now();
+  }
+  return product.pricingMode === 'fixed' ? (product.fixedPrice ?? 0) > 0 : goldPricePerGram > 0;
+}
+
 /**
  * Centralized Single Source of Truth for INANA GOLD price calculation.
  * Ensures consistent pricing across storefront, product details, cart, checkout, and admin.
@@ -25,17 +35,23 @@ export function calculateProductPrice(
   goldPricePerGram: number,
   settings: PricingSettings = DEFAULT_SETTINGS
 ): CalculatedPriceBreakdown {
-  if (product.pricingMode === 'fixed') {
-    const fixedPrice = Number.isFinite(product.fixedPrice) ? Math.max(0, product.fixedPrice || 0) : 0;
-    const discountPercent = Math.min(90, Math.max(0, product.discountPercent || 0));
+  if (product.pricingMode === 'fixed' || product.pricingMode === 'tokeniko') {
+    const external = product.pricingMode === 'tokeniko';
+    const quote = product.tokenikoQuote;
+    const sourcePrice = quote && Number.isSafeInteger(quote.priceRial) && quote.priceRial >= 10 && quote.expiresAt > Date.now()
+      ? quote.priceRial / 10 : 0;
+    const fixedPrice = external
+      ? sourcePrice * (100 + TOKENIKO_PROFIT_PERCENT) / 100
+      : Number.isFinite(product.fixedPrice) ? Math.max(0, product.fixedPrice || 0) : 0;
+    const discountPercent = external ? 0 : Math.min(90, Math.max(0, product.discountPercent || 0));
     const discountAmount = fixedPrice * discountPercent / 100;
     const finalPrice = Math.round(fixedPrice - discountAmount);
     return {
       baseGoldValue: 0,
       effectiveMakingChargePercent: 0,
       makingChargeAmount: 0,
-      profitPercent: 0,
-      profitAmount: 0,
+      profitPercent: external ? TOKENIKO_PROFIT_PERCENT : 0,
+      profitAmount: external ? finalPrice - Math.round(sourcePrice) : 0,
       taxPercent: 0,
       taxAmount: 0,
       additionalCosts: 0,

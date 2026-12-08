@@ -48,7 +48,7 @@ export function filterCatalogProducts(products: Product[], filters: CatalogFilte
     if (filters.selectedCategory && product.category !== filters.selectedCategory) return false;
     if (filters.selectedCollection && product.collection !== filters.selectedCollection) return false;
     if (filters.selectedLetter && product.letter?.toUpperCase() !== filters.selectedLetter) return false;
-    if (filters.maxWeight !== null && product.pricingMode !== 'fixed' && product.weight > filters.maxWeight) return false;
+    if (filters.maxWeight !== null && product.pricingMode !== 'fixed' && product.pricingMode !== 'tokeniko' && product.weight > filters.maxWeight) return false;
     return !filters.onlyInStock || (product.availableStock ?? product.stock ?? 0) > 0;
   }));
 }
@@ -82,7 +82,7 @@ export const WEIGHT_SLIDER_MAX = 2;
 
 /** A null ceiling means unlimited; slider bounds reflect the selected catalog's gold. */
 export function catalogWeightBounds(products: Product[], filters: CatalogFilters) {
-  const weights = products.filter(product => product.pricingMode !== 'fixed' && Number.isFinite(product.weight) && product.weight > 0
+  const weights = products.filter(product => product.pricingMode !== 'fixed' && product.pricingMode !== 'tokeniko' && Number.isFinite(product.weight) && product.weight > 0
     && (!filters.selectedCategory || product.category === filters.selectedCategory)
     && (!filters.selectedCollection || product.collection === filters.selectedCollection)).map(product => product.weight);
   if (!weights.length) return null;

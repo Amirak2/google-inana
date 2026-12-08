@@ -4,7 +4,7 @@ import type { Product, PricingSettings } from '../types';
 export const roundGrams = (value: number) => Math.round(value * 1_000_000) / 1_000_000;
 export const goldPurchaseCost = (weight: number, makingPercent: number) => roundGrams(weight * (1 + makingPercent / 100));
 export function productGoldSale(product: Product, settings: PricingSettings): GoldSaleTerms | undefined {
-  if (product.pricingMode === 'fixed' || product.weight <= 0) return undefined;
+  if (product.pricingMode === 'fixed' || product.pricingMode === 'tokeniko' || product.weight <= 0) return undefined;
   return { makingPercent: product.customMakingChargePercent ?? settings.globalMakingChargePercent,
     profitPercent: product.customProfitPercent ?? settings.profitPercent, discountPercent: product.discountPercent };
 }
