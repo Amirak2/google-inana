@@ -4,7 +4,7 @@ import { Heart, Eye, ShoppingBag } from 'lucide-react';
 import { Product } from '../types';
 import { useGoldStore } from '../context/GoldStoreContext';
 import { formatToman, formatWeight, toPersianDigits } from '../utils/persianFormatter';
-import { calculateProductPrice, priceBeforeDiscount } from '../utils/pricingEngine';
+import { calculateProductPrice, priceBeforeDiscount, productPriceReady } from '../utils/pricingEngine';
 import { productPath } from '../utils/siteRoutes';
 import { productWeightOptions, productAvailability } from '../utils/productVariants';
 import { sizedImage } from '../utils/productImages';
@@ -25,7 +25,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView }
   const available = weightOptions.reduce((total, option) => total + productAvailability(option), 0);
   const isFixed = product.pricingMode === 'fixed';
   const showFullPhoto = isFixed || (product.pearlPrice ?? 0) > 0 || product.images?.some(url => url.startsWith('/products/letters/') || url.startsWith('/products/sea/') || url.startsWith('/products/catalog/'));
-  const priceReady = isFixed ? (product.fixedPrice ?? 0) > 0 : goldPrice.pricePerGram > 0;
+  const isTokeniko = product.pricingMode === 'tokeniko';
+  const priceReady = productPriceReady(product, goldPrice.pricePerGram);
 
   // Dynamic live calculation
   const priceBreakdown = calculateProductPrice(product, goldPrice.pricePerGram, settings);
@@ -154,7 +155,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView }
               </> : (isFixed ? 'قیمت ثابت' : 'قیمت روز')}
             </span>
             <span className="text-[11px] sm:text-base font-bold text-white gold-gradient-text whitespace-nowrap tracking-tight group-hover:brightness-115 transition-all">
-              {priceReady ? `${hasWeightOptions ? 'از ' : ''}${formatToman(finalPrice)}` : 'در حال دریافت نرخ...'}
+              {priceReady ? `${hasWeightOptions ? 'از ' : ''}${formatToman(finalPrice)}` : isTokeniko ? 'قیمت شمش در دسترس نیست' : 'در حال دریافت نرخ...'}
             </span>
           </div>
 
@@ -171,7 +172,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView }
               disabled={!priceReady}
               className="p-2 sm:p-2.5 rounded-xl bg-[#1A315C] hover:bg-[#D4AF37] text-[#D4AF37] hover:text-slate-950 border border-[#D4AF37]/40 hover:border-transparent transition-colors shadow-sm disabled:cursor-wait disabled:opacity-50 disabled:hover:bg-[#1A315C] disabled:hover:text-[#D4AF37]"
               aria-label={hasWeightOptions ? `انتخاب وزن ${product.title}` : `افزودن ${product.title} به سبد خرید`}
-              title={priceReady ? hasWeightOptions ? 'انتخاب وزن' : 'افزودن به سبد خرید' : 'در حال دریافت نرخ لحظه‌ای طلا'}
+              title={priceReady ? hasWeightOptions ? 'انتخاب وزن' : 'افزودن به سبد خرید' : 'قیمت در دسترس نیست'}
             >
               <ShoppingBag className="w-4 h-4" />
             </motion.button>

@@ -136,7 +136,7 @@ export function createAccounting(store: Store) {
       customerName: order.customerName, status: order.status, totalPrice: order.totalPrice || 0,
       createdAt: order.createdAt,
       items: order.items.map((item, index) => ({ key: String(index), productId: item.productId, title: item.productTitle,
-        quantity: item.quantity, weight: item.weight, unitPrice: item.unitPrice, totalPrice: item.totalPrice, goldRevenueGrams: item.goldRevenueGrams, goldSale: item.goldSale,
+        quantity: item.quantity, weight: item.priceSource === 'tokeniko' ? 0 : item.weight, unitPrice: item.unitPrice, totalPrice: item.totalPrice, goldRevenueGrams: item.goldRevenueGrams, goldSale: item.goldSale,
         ...(item.tax ? { tax: invoiceTax(item.tax, item.unitPrice) } : {}),
         allocations: [], extraAssembly: 0 })),
       packaging: settings().packaging, shippingReceived: 0, shippingPaid: 0, otherCosts: 0, revision: 0,
@@ -248,7 +248,7 @@ export function createAccounting(store: Store) {
       if (!['opening', 'purchase'].includes(body.kind)) fail('نوع خرید نامعتبر است.');
       const count = quantity(body.quantity);
       const grams = body.goldPurchase === undefined ? undefined : goldPurchase(body.goldPurchase);
-      if (grams && (product.pricingMode === 'fixed' || product.weight <= 0)) fail('ثبت طلایی فقط برای محصول دارای وزن طلاست.');
+      if (grams && (!productGoldSale(product, DEFAULT_SETTINGS))) fail('ثبت طلایی فقط برای محصول با قیمت‌گذاری وزنی طلاست.');
       const componentCosts = grams ? goldCashCosts(body.costs) : costs(body.costs);
       if (body.kind === 'opening') {
         const held = list<Order>('orders').filter(order => order.status !== 'تکمیل شده' && !['لغو شده', 'رد شده'].includes(order.status) && !order.inventoryReleased)
@@ -274,11 +274,13 @@ export function createAccounting(store: Store) {
         if (!product) fail('محصول یافت نشد.', 404);
         const count = quantity(item.quantity); const unitPrice = money(item.unitPrice, 'قیمت فروش');
         requested.set(product.id, (requested.get(product.id) || 0) + count);
+        const usesGoldPricing = !!productGoldSale(product, DEFAULT_SETTINGS);
         return { productId: product.id, productTitle: product.title, productImage: product.images?.[0] || '', weight: product.weight,
+          ...(product.pricingMode === 'tokeniko' ? { priceSource: 'tokeniko' as const } : {}),
           unitPrice, quantity: count, totalPrice: unitPrice * count, goldPriceAtOrder: 0, makingChargePercent: 0,
           ...(item.tax !== undefined ? { tax: invoiceTax(item.tax, unitPrice) } : {}),
-          ...(product.pricingMode !== 'fixed' && product.weight > 0 && item.goldSale !== undefined ? { goldSale: goldSale(item.goldSale) } : {}),
-          ...(product.pricingMode !== 'fixed' && product.weight > 0 && item.goldSale === undefined && item.goldRevenueGrams !== undefined ? { goldRevenueGrams: gramNumber(item.goldRevenueGrams, 'معادل طلای فروش هر قطعه', 100000) } : {}) };
+          ...(usesGoldPricing && item.goldSale !== undefined ? { goldSale: goldSale(item.goldSale) } : {}),
+          ...(usesGoldPricing && item.goldSale === undefined && item.goldRevenueGrams !== undefined ? { goldRevenueGrams: gramNumber(item.goldRevenueGrams, 'معادل طلای فروش هر قطعه', 100000) } : {}) };
       });
       for (const [id, count] of requested) {
         const product = store.get<Product>('products', id)!;
@@ -579,7 +581,8 @@ export function createAccounting(store: Store) {
       const held = list<Order>('orders').filter(order => order.status !== 'تکمیل شده' && !['لغو شده', 'رد شده'].includes(order.status) && !order.inventoryReleased)
         .reduce((sum, order) => sum + order.items.filter(item => item.productId === product.id).reduce((n, item) => n + item.quantity, 0), 0);
       const known = purchases.filter(lot => lot.productId === product.id).reduce((sum, lot) => sum + lot.remaining, 0);
-      return { id: product.id, title: product.title, weight: product.weight, isGold: product.pricingMode !== 'fixed' && product.weight > 0, goldSale: productGoldSale(product, store.get('settings', 'pricing') || DEFAULT_SETTINGS), stock: product.stock ?? null, held,
+      const saleTerms = productGoldSale(product, store.get('settings', 'pricing') || DEFAULT_SETTINGS);
+      return { id: product.id, title: product.title, weight: product.weight, isGold: !!saleTerms, goldSale: saleTerms, stock: product.stock ?? null, held,
         knownQuantity: known, unknownQuantity: Math.max(0, (product.stock || 0) + held - known),
         inventoryCost: purchases.filter(lot => lot.productId === product.id).reduce((sum, lot) => sum + lot.remaining * costSum(lot.costs), 0) };
     });

@@ -34,13 +34,23 @@ const order={id:'review',trackingCode:'REVIEW',customerName:'مشتری تست',
 let orders=[order,{...order,id:'rejected',trackingCode:'REJECTED',status:'رد شده'}];
 let failPricing=true,failProducts=false,failOrders=false,failStatus=true,failSettings=false,failArchive=true;
 const mutations=[];
+let collections = [...INITIAL_COLLECTIONS];
+const bullionSourceId = '4c7c9275-37af-40c4-ac6b-1ad89bd06e6b';
 const originalFetch=globalThis.fetch;
 globalThis.fetch=async (url,options={})=>{
   const method=options.method||'GET'; const body=options.body?JSON.parse(options.body):undefined;
   if(method!=='GET') mutations.push({url,method,body});
   if(url==='/api/user/favorites') return Response.json({favorites:[]});
   if(url==='/api/products') return Response.json(products);
-  if(url==='/api/collections') return Response.json(INITIAL_COLLECTIONS);
+  if(url==='/api/collections') return Response.json(collections);
+  if (url === '/api/admin/collections' && method === 'POST') {
+    const collection = { ...body, id: 'tokeniko-fixture', sortOrder: collections.length };
+    collections = [...collections, collection];
+    return Response.json(collection);
+  }
+  if (url === '/api/admin/tokeniko/bars') {
+    return Response.json([{ id: bullionSourceId, title: 'شمش نقره آزمایشی', grams: 2.5, metal: 'silver', finalPrice: 1918510 }]);
+  }
   if(url==='/api/settings') return Response.json(settings);
   if(url==='/api/gold-price') return Response.json(gold);
   if(url==='/api/admin/settings') {if(failSettings)return Response.json({error:'خطای ذخیره تنظیمات آزمایشی'},{status:400});settings={...settings,...body};return Response.json({settings});}
@@ -223,6 +233,23 @@ try {
   assert.equal(button('کپی شد!'),undefined,'Clipboard failure is not reported as copied');
   failClipboard=false;await click(button('کپی پیش‌فاکتور'));
   assert.equal(document.querySelector('[role="alert"]'),null,'Retry clears copy error');
+
+  await click(button('کالکشن‌ها'));
+  await click(button('+ کالکشن شمش طلا و نقره'));
+  await click(button('ساخت کالکشن'));
+  assert.equal(collections.at(-1).priceSource, 'tokeniko');
+  await click(button('افزودن شمش'));
+  await click(button('دریافت فهرست توکنیکو'));
+  const barSelect = document.querySelector('#tokeniko-bar');
+  assert.ok(barSelect && !barSelect.disabled);
+  await update(() => {
+    barSelect.value = bullionSourceId;
+    barSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+  });
+  assert.equal(document.querySelector('[aria-label="عنوان محصول"]').value, 'شمش نقره آزمایشی');
+  assert.equal(field('موجودی محصول').value, '0');
+  assert.equal(document.querySelector('[aria-label="کالکشن محصول"]').value, 'INANA BULLION');
+  assert.equal(field('اجرت محصول'), null, 'Bullion has no jewelry markup controls');
    console.log('PASS: real admin UI, draft/save recovery, archive safety, decimal calculator, exact one-hour quotation text, discount preservation and clipboard retry.');
 } finally {
   await act(async()=>root.unmount());globalThis.fetch=originalFetch;dom.window.close();await unlink(output);

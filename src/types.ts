@@ -47,7 +47,9 @@ export interface Product {
   slug: string;
   category: string;
   collection: string;
-  pricingMode?: 'gold' | 'fixed';
+  pricingMode?: 'gold' | 'fixed' | 'tokeniko';
+  tokenikoId?: string;
+  tokenikoQuote?: { priceRial: number; expiresAt: number } | null;
   fixedPrice?: number; // Toman; independent of the gold rate, making charge and gold profit.
   pearlPrice?: number; // Fixed pearl component in Toman; excluded from gold fees.
   weight: number; // in grams (e.g. 0.450 or 2.300)
@@ -99,6 +101,7 @@ export type OrderStatus = import('./utils/orderWorkflow').CanonicalOrderStatus |
 
 export interface OrderItem {
   productId: string;
+  priceSource?: 'tokeniko';
   productTitle: string;
   productImage: string;
   weight: number;
@@ -147,6 +150,7 @@ export interface Order {
 
 export interface CollectionInfo {
   id: string;
+  priceSource?: 'store' | 'tokeniko';
   name: string;
   titleFa: string;
   subtitleFa: string;

@@ -19,6 +19,9 @@ export function createCollections(store: Store, initial: CollectionInfo[]) {
   const list = (): CollectionInfo[] => [...store.map<CollectionInfo>('collections').values()]
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.titleFa.localeCompare(b.titleFa, 'fa'));
 
+  const priceSourceFor = (name: unknown) => [...store.map<CollectionInfo>('collections').values()]
+    .find(collection => collection.name === name)?.priceSource;
+
   function clean(body: Body, current?: CollectionInfo): Omit<CollectionInfo, 'id' | 'sortOrder'> {
     const titleFa = text(body.titleFa ?? current?.titleFa, 60);
     const name = text(body.name ?? current?.name, 40).toUpperCase();
@@ -28,8 +31,10 @@ export function createCollections(store: Store, initial: CollectionInfo[]) {
     const coverImage = String(body.coverImage ?? current?.coverImage ?? '');
     if (!coverImage) throw new CollectionError('یک عکس کاور برای کالکشن انتخاب کنید.');
     if (!/^(data:image\/(png|jpeg|webp);base64,|\/|https:\/\/)/.test(coverImage) || coverImage.length > 4_500_000) throw new CollectionError('عکس کاور معتبر نیست.');
+    const priceSource = body.priceSource ?? current?.priceSource ?? 'store';
+    if (priceSource !== 'store' && priceSource !== 'tokeniko') throw new CollectionError('منبع قیمت کالکشن معتبر نیست.');
     return {
-      name, titleFa, coverImage,
+      name, titleFa, coverImage, priceSource,
       subtitleFa: text(body.subtitleFa ?? current?.subtitleFa, 120),
       description: text(body.description ?? current?.description, 400),
       accentQuote: text(body.accentQuote ?? current?.accentQuote, 120),
@@ -39,6 +44,7 @@ export function createCollections(store: Store, initial: CollectionInfo[]) {
 
   return {
     list,
+    priceSourceFor,
     add(body: Body): CollectionInfo {
       const collection: CollectionInfo = { id: `col-${Date.now().toString(36)}`, ...clean(body), sortOrder: Math.max(-1, ...list().map(c => c.sortOrder ?? 0)) + 1 };
       store.set('collections', collection.id, collection);
@@ -49,6 +55,12 @@ export function createCollections(store: Store, initial: CollectionInfo[]) {
       const current = store.get<CollectionInfo>('collections', id);
       if (!current) throw new CollectionError('کالکشن پیدا نشد.', 404);
       const collection: CollectionInfo = { ...current, ...clean(body, current) };
+      if ((current.priceSource ?? 'store') !== collection.priceSource && products.some(product => product.collection === current.name || product.collection === collection.name)) {
+        throw new CollectionError('برای تغییر منبع قیمت، ابتدا محصولات را از این کالکشن منتقل کنید.', 409);
+      }
+      if (collection.priceSource === 'tokeniko' && collection.name !== current.name && products.some(product => product.collection === collection.name)) {
+        throw new CollectionError('نام جدید به محصولات دیگری تعلق دارد.', 409);
+      }
       store.set('collections', id, collection);
       let movedProducts = 0;
       if (collection.name !== current.name) for (const product of products) {
@@ -57,8 +69,12 @@ export function createCollections(store: Store, initial: CollectionInfo[]) {
       return { collection, movedProducts };
     },
     /** Products keep their collection name; they simply stop showing in a collection row. */
-    remove(id: string) {
-      if (!store.get('collections', id)) throw new CollectionError('کالکشن پیدا نشد.', 404);
+    remove(id: string, products: Product[] = []) {
+      const collection = store.get<CollectionInfo>('collections', id);
+      if (!collection) throw new CollectionError('کالکشن پیدا نشد.', 404);
+      if (collection.priceSource === 'tokeniko' && products.some(product => product.collection === collection.name)) {
+        throw new CollectionError('پیش از حذف کالکشن توکنیکو، محصولات آن را منتقل یا حذف کنید.', 409);
+      }
       store.map('collections').delete(id);
     },
     reorder(ids: unknown) {

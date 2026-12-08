@@ -1,14 +1,17 @@
 import React, { useRef, useState } from 'react';
 import { useGoldStore } from '../context/GoldStoreContext';
-import type { CollectionInfo } from '../types';
+import type { CollectionInfo, Product } from '../types';
 import { toPersianDigits } from '../utils/persianFormatter';
 import { fileToProductPhoto } from '../utils/productPhoto';
 
 const EMPTY: Partial<CollectionInfo> = { titleFa: '', name: '', subtitleFa: '', description: '', accentQuote: '', coverImage: '' };
+const BULLION: Partial<CollectionInfo> = {
+  ...EMPTY, titleFa: 'شمش طلا و نقره', name: 'INANA BULLION', priceSource: 'tokeniko', coverImage: '/inana-logo-gold.png',
+};
 const field = 'mt-1 w-full rounded-xl border border-slate-700 bg-[#060B14] px-3.5 py-2.5 text-white outline-none focus:border-[#D4AF37]';
 
 /** Admin: add, edit, reorder and delete the collections shown on the home page and the collections page. */
-export function AdminCollections() {
+export function AdminCollections({ onAddBar, onEditProduct }: { onAddBar: (collection: CollectionInfo) => void; onEditProduct: (product: Product) => void }) {
   const { collections, products, saveCollection, deleteCollection, reorderCollections } = useGoldStore();
   const [draft, setDraft] = useState<Partial<CollectionInfo> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,7 +55,12 @@ export function AdminCollections() {
         <h2 id="admin-collections-title" className="text-lg font-bold text-white">کالکشن‌ها</h2>
         <p className="mt-1 text-slate-400">کالکشن‌ها به همین ترتیب در صفحهٔ اصلی و صفحهٔ کالکشن‌ها نمایش داده می‌شوند. برای گذاشتن محصول در یک کالکشن، در فرم محصول کالکشن را انتخاب کنید.</p>
       </div>
-      <button type="button" disabled={busy} onClick={() => { setDraft({ ...EMPTY }); setMessage(''); setError(''); }} className="rounded-xl bg-[#D4AF37] px-4 py-2.5 font-bold text-slate-950 disabled:opacity-40">+ کالکشن جدید</button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={busy} onClick={() => { setDraft({ ...EMPTY }); setMessage(''); setError(''); }} className="rounded-xl bg-[#D4AF37] px-4 py-2.5 font-bold text-slate-950 disabled:opacity-40">+ کالکشن جدید</button>
+        {!collections.some(collection => collection.name === BULLION.name) && <button type="button" disabled={busy}
+          onClick={() => { setDraft({ ...BULLION }); setMessage(''); setError(''); }}
+          className="rounded-xl border border-[#D4AF37]/50 px-4 py-2.5 font-bold text-[#D4AF37]">+ کالکشن شمش طلا و نقره</button>}
+      </div>
     </div>
 
     {message && <p role="status" className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3 text-emerald-300">{message}</p>}
@@ -61,6 +69,15 @@ export function AdminCollections() {
     {draft && <form onSubmit={save} className="space-y-4 rounded-2xl border border-[#D4AF37]/40 bg-[#0A1120] p-4">
       <h3 className="text-sm font-bold text-[#E6CA65]">{draft.id ? `ویرایش «${draft.titleFa}»` : 'کالکشن جدید'}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-slate-300 sm:col-span-2">منبع قیمت محصولات
+          <select className={field} value={draft.priceSource ?? 'store'} disabled={!!draft.id && countIn(collections.find(collection => collection.id === draft.id)?.name) > 0}
+            onChange={event => setDraft({ ...draft, priceSource: event.target.value as CollectionInfo['priceSource'] })}>
+            <option value="store">قیمت‌گذاری معمول سایت</option>
+            <option value="tokeniko">توکنیکو + ۷٪ سود</option>
+          </select>
+          {draft.id && countIn(collections.find(collection => collection.id === draft.id)?.name) > 0 &&
+            <span className="mt-1 block text-slate-400">برای تغییر منبع، ابتدا محصولات را از این کالکشن منتقل کنید.</span>}
+        </label>
         <label className="text-slate-300">نام فارسی: *
           <input required value={draft.titleFa || ''} onChange={e => setDraft({ ...draft, titleFa: e.target.value })} className={field} placeholder="مثلاً: کالکشن ماه" />
         </label>
@@ -96,13 +113,24 @@ export function AdminCollections() {
           <p className="font-bold text-white">{collection.titleFa}</p>
           <p className="mt-0.5 text-slate-400" dir="ltr">{collection.name}</p>
           <p className="mt-0.5 text-slate-400">{toPersianDigits(countIn(collection.name))} محصول</p>
+          {collection.priceSource === 'tokeniko' && <p className="mt-1 text-[#D4AF37]">توکنیکو + ۷٪ سود</p>}
         </div>
         <div className="flex w-full flex-wrap justify-end gap-1.5 sm:w-auto">
+          {collection.priceSource === 'tokeniko' && <button type="button" disabled={busy} onClick={() => onAddBar(collection)} className="rounded-lg border border-[#D4AF37]/50 px-3 py-2 text-[#E6CA65]">افزودن شمش</button>}
           <button type="button" disabled={busy || index === 0} aria-label={`بردن «${collection.titleFa}» به بالا`} onClick={() => move(index, -1)} className="rounded-lg border border-slate-700 px-2.5 py-2 disabled:opacity-30">↑</button>
           <button type="button" disabled={busy || index === collections.length - 1} aria-label={`بردن «${collection.titleFa}» به پایین`} onClick={() => move(index, 1)} className="rounded-lg border border-slate-700 px-2.5 py-2 disabled:opacity-30">↓</button>
           <button type="button" disabled={busy} onClick={() => { setDraft({ ...collection }); setMessage(''); setError(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="rounded-lg border border-[#D4AF37]/50 px-3 py-2 text-[#E6CA65]">ویرایش</button>
           <button type="button" disabled={busy} onClick={() => remove(collection)} className="rounded-lg border border-rose-700 px-3 py-2 text-rose-300">حذف</button>
         </div>
+        {collection.priceSource === 'tokeniko' && products.some(product => product.collection === collection.name) &&
+          <details className="w-full border-t border-slate-800 pt-2">
+            <summary className="cursor-pointer py-2">مدیریت شمش‌های کالکشن</summary>
+            <ul className="space-y-1">{products.filter(product => product.collection === collection.name).map(product =>
+              <li key={product.id} className="flex flex-wrap items-center justify-between gap-2 py-1">
+                <span>{product.title} · موجودی {toPersianDigits(product.stock)}</span>
+                <button type="button" onClick={() => onEditProduct(product)} className="rounded-lg border border-slate-700 px-3 py-2">ویرایش شمش</button>
+              </li>)}</ul>
+          </details>}
       </li>)}
       {!collections.length && <li className="rounded-2xl border border-slate-800 p-4 text-slate-400">هنوز کالکشنی نیست. با دکمهٔ «کالکشن جدید» بسازید.</li>}
     </ul>

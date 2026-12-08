@@ -50,7 +50,7 @@ export const ShopCatalog: React.FC = () => {
   const weightBounds = useMemo(() => catalogWeightBounds(products, filters), [products, filters]);
   // While the weight slider is in use, the matching gold pieces show right under it, lightest first.
   const weightMatches = useMemo(() => maxWeight === null ? [] : filteredProducts
-    .filter(product => product.pricingMode !== 'fixed').sort((a, b) => a.weight - b.weight), [filteredProducts, maxWeight]);
+    .filter(product => product.pricingMode !== 'fixed' && product.pricingMode !== 'tokeniko').sort((a, b) => a.weight - b.weight), [filteredProducts, maxWeight]);
   const alphabetLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   const clearAllFilters = resetCatalogFilters;
   const collectionTitle = collections.find(collection => collection.name === selectedCollection)?.titleFa || selectedCollection;

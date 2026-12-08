@@ -34,6 +34,7 @@ import { createDb } from './server/db';
 import { defaultLockColor, isLockColor, offersLockColor } from './src/utils/lockColor';
 import { cleanFeatures } from './src/utils/productFeatures';
 import { CollectionError, createCollections } from './server/collections';
+import { getTokenikoSnapshot, type TokenikoBar } from './server/tokenikoPrices';
 
 export function createApp(store: Store, env: Record<string, any>) {
 const fetch: typeof globalThis.fetch = env.marketFetch || globalThis.fetch;
@@ -979,19 +980,33 @@ app.get('/api/gold-history', async (req: Request, res: Response) => {
 });
 
 // 3. Products Endpoints
+const tokenikoSnapshot = () => getTokenikoSnapshot(env.tokenikoFetch || globalThis.fetch);
+const usesTokeniko = (product: Product) => product.pricingMode === 'tokeniko' || collections.priceSourceFor(product.collection) === 'tokeniko';
+
+function pricedProduct(product: Product, snapshot?: Awaited<ReturnType<typeof tokenikoSnapshot>>): Product {
+  if (!usesTokeniko(product)) return product;
+  const belongs = collections.priceSourceFor(product.collection) === 'tokeniko';
+  const bar = belongs && product.pricingMode === 'tokeniko' && product.tokenikoId
+    ? snapshot?.bars.get(product.tokenikoId) : undefined;
+  return {
+    ...product,
+    pricingMode: 'tokeniko',
+    tokenikoQuote: bar && snapshot ? { priceRial: bar.priceRial, expiresAt: snapshot.expiresAt } : null,
+  };
+}
+
+function presentProduct(product: Product, snapshot?: Awaited<ReturnType<typeof tokenikoSnapshot>>) {
+  const publicProduct = pricedProduct(product, snapshot);
+  const calc = calculateProductPrice(publicProduct, currentGoldState.pricePerGram, pricingSettings);
+  return { ...publicProduct, availableStock: getAvailableStock(product), calculatedPrice: calc.finalPrice, priceBreakdown: calc };
+}
+
 app.get('/api/products', async (_req: Request, res: Response) => {
-  await getOrUpdateGoldPrice();
-  // Enrich products with dynamic calculated price and real-time available stock
-  const enrichedProducts = productsList.map((p) => {
-    const calc = calculateProductPrice(p, currentGoldState.pricePerGram, pricingSettings);
-    return {
-      ...p,
-      availableStock: getAvailableStock(p),
-      calculatedPrice: calc.finalPrice,
-      priceBreakdown: calc,
-    };
-  });
-  res.json(enrichedProducts);
+  const [, snapshot] = await Promise.all([
+    getOrUpdateGoldPrice(),
+    productsList.some(usesTokeniko) ? tokenikoSnapshot() : undefined,
+  ]);
+  res.json(productsList.map(product => presentProduct(product, snapshot)));
 });
 
 app.get('/api/products/:id', async (req: Request, res: Response) => {
@@ -1001,13 +1016,7 @@ app.get('/api/products/:id', async (req: Request, res: Response) => {
     res.status(404).json({ error: 'محصول یافت نشد' });
     return;
   }
-  const calc = calculateProductPrice(product, currentGoldState.pricePerGram, pricingSettings);
-  res.json({
-    ...product,
-    availableStock: getAvailableStock(product),
-    calculatedPrice: calc.finalPrice,
-    priceBreakdown: calc,
-  });
+  res.json(presentProduct(product, usesTokeniko(product) ? await tokenikoSnapshot() : undefined));
 });
 
 app.get('/api/user/favorites', requireAuth, (req: AuthenticatedRequest, res: Response) => {
@@ -1085,18 +1094,56 @@ app.post('/api/admin/uploads', requireAdminAuth, (req: AuthenticatedRequest, res
   res.json({ url: image });
 });
 
-app.post('/api/admin/products', requireAdminAuth, (req: AuthenticatedRequest, res: Response) => {
+function tokenikoBindingError(mode: unknown, collectionName: unknown, sourceId: unknown): string | undefined {
+  const source = collections.priceSourceFor(collectionName);
+  if ((mode === 'tokeniko') !== (source === 'tokeniko')) return 'محصول توکنیکو فقط در کالکشن با منبع قیمت توکنیکو ثبت می‌شود.';
+  if (mode === 'tokeniko' && (typeof sourceId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(sourceId))) {
+    return 'شمش را از فهرست توکنیکو انتخاب کنید.';
+  }
+}
+
+function tokenikoProductFields(bar: TokenikoBar): Partial<Product> {
+  return {
+    tokenikoId: bar.id, weight: bar.grams, purity: `خلوص ${bar.fineness} از هزار`,
+    category: bar.metal === 'gold' ? 'شمش طلا' : 'شمش نقره',
+    customMakingChargePercent: 0, customProfitPercent: null,
+    pearlPrice: 0, additionalCost: 0, stoneCost: 0, discountPercent: 0,
+  };
+}
+
+app.get('/api/admin/tokeniko/bars', requireAdminAuth, async (_req: AuthenticatedRequest, res: Response) => {
+  const snapshot = await tokenikoSnapshot();
+  if (!snapshot.expiresAt) {
+    res.status(503).json({ error: 'فهرست قیمت توکنیکو در دسترس نیست. دوباره تلاش کنید.' });
+    return;
+  }
+  res.json([...snapshot.bars.values()].map(bar => ({
+    id: bar.id, title: bar.title, metal: bar.metal, grams: bar.grams,
+    finalPrice: calculateProductPrice({
+      pricingMode: 'tokeniko', tokenikoQuote: { priceRial: bar.priceRial, expiresAt: snapshot.expiresAt },
+    }, 0).finalPrice,
+  })));
+});
+
+app.post('/api/admin/products', requireAdminAuth, async (req: AuthenticatedRequest, res: Response) => {
   const titleVal = validateString(req.body.title || 'محصول جدید اینانا', 'عنوان محصول', 2, 150);
   if (!titleVal.isValid) {
     res.status(400).json({ error: titleVal.error });
     return;
   }
 
-  if (req.body.pricingMode !== undefined && !['gold', 'fixed'].includes(req.body.pricingMode)) {
+  if (req.body.pricingMode !== undefined && !['gold', 'fixed', 'tokeniko'].includes(req.body.pricingMode)) {
     res.status(400).json({ error: 'نوع قیمت‌گذاری معتبر نیست.' });
     return;
   }
-  const isFixedPrice = req.body.pricingMode === 'fixed';
+  const mode = req.body.pricingMode ?? 'gold';
+  const collectionName = req.body.collection ? String(req.body.collection).trim().slice(0, 80) : 'INANA SIGNATURE';
+  const bindingError = tokenikoBindingError(mode, collectionName, req.body.tokenikoId);
+  if (bindingError) { res.status(400).json({ error: bindingError }); return; }
+  const snapshot = mode === 'tokeniko' ? await tokenikoSnapshot() : undefined;
+  const bar = snapshot?.bars.get(String(req.body.tokenikoId).toLowerCase());
+  if (mode === 'tokeniko' && !bar) { res.status(400).json({ error: 'شناسهٔ شمش در فهرست قیمت توکنیکو پیدا نشد. فهرست را تازه کنید.' }); return; }
+  const isFixedPrice = mode === 'fixed';
   const pearlPriceVal = validateInteger(req.body.pearlPrice ?? 0, 'قیمت ثابت مروارید', 0, 1_000_000_000);
   if (!pearlPriceVal.isValid) {
     res.status(400).json({ error: pearlPriceVal.error }); return;
@@ -1145,8 +1192,8 @@ app.post('/api/admin/products', requireAdminAuth, (req: AuthenticatedRequest, re
     title: titleVal.value,
     slug: req.body.slug ? String(req.body.slug).trim().slice(0, 100) : `product-${Date.now()}`,
     category: req.body.category ? String(req.body.category).trim().slice(0, 50) : 'پلاک طلا',
-    collection: req.body.collection ? String(req.body.collection).trim().slice(0, 80) : 'INANA SIGNATURE',
-    pricingMode: isFixedPrice ? 'fixed' : 'gold',
+    collection: collectionName,
+    pricingMode: mode,
     fixedPrice: isFixedPrice ? Math.round(fixedPriceVal!.value) : undefined,
     pearlPrice: isFixedPrice ? 0 : pearlPriceVal.value,
     weight: isFixedPrice ? 0 : Number(weightVal!.value.toFixed(3)),
@@ -1169,6 +1216,7 @@ app.post('/api/admin/products', requireAdminAuth, (req: AuthenticatedRequest, re
     isFeatured: Boolean(req.body.isFeatured),
     letter: req.body.letter ? String(req.body.letter).slice(0, 10) : undefined,
     createdAt: new Date().toISOString(),
+    ...(bar ? tokenikoProductFields(bar) : {}),
   };
 
   productsList.unshift(newProduct);
@@ -1178,10 +1226,10 @@ app.post('/api/admin/products', requireAdminAuth, (req: AuthenticatedRequest, re
     productId: newProduct.id,
     sku: newProduct.sku,
   });
-  res.status(201).json(newProduct);
+  res.status(201).json(bar ? presentProduct(newProduct, snapshot) : newProduct);
 });
 
-app.put('/api/admin/products/:id', requireAdminAuth, (req: AuthenticatedRequest, res: Response) => {
+app.put('/api/admin/products/:id', requireAdminAuth, async (req: AuthenticatedRequest, res: Response) => {
   const index = productsList.findIndex((p) => p.id === req.params.id);
   if (index === -1) {
     res.status(404).json({ error: 'محصول یافت نشد' });
@@ -1197,9 +1245,18 @@ app.put('/api/admin/products/:id', requireAdminAuth, (req: AuthenticatedRequest,
   }
 
   const nextPricingMode = req.body.pricingMode ?? productsList[index].pricingMode ?? 'gold';
-  if (!['gold', 'fixed'].includes(nextPricingMode)) {
+  if (!['gold', 'fixed', 'tokeniko'].includes(nextPricingMode)) {
     res.status(400).json({ error: 'نوع قیمت‌گذاری معتبر نیست.' });
     return;
+  }
+  const nextCollection = req.body.collection ?? productsList[index].collection;
+  const nextSourceId = req.body.tokenikoId ?? productsList[index].tokenikoId;
+  const bindingError = tokenikoBindingError(nextPricingMode, nextCollection, nextSourceId);
+  if (bindingError) { res.status(400).json({ error: bindingError }); return; }
+  const snapshot = nextPricingMode === 'tokeniko' ? await tokenikoSnapshot() : undefined;
+  const bar = snapshot?.bars.get(String(nextSourceId).toLowerCase());
+  if (nextPricingMode === 'tokeniko' && !bar && (productsList[index].pricingMode !== 'tokeniko' || nextSourceId !== productsList[index].tokenikoId)) {
+    res.status(400).json({ error: 'شناسهٔ شمش در فهرست قیمت توکنیکو پیدا نشد. فهرست را تازه کنید.' }); return;
   }
   const nextFixedPrice = req.body.fixedPrice ?? productsList[index].fixedPrice;
   const pearlPriceVal = validateInteger(req.body.pearlPrice !== undefined ? req.body.pearlPrice : productsList[index].pearlPrice ?? 0, 'قیمت ثابت مروارید', 0, 1_000_000_000);
@@ -1237,12 +1294,13 @@ app.put('/api/admin/products/:id', requireAdminAuth, (req: AuthenticatedRequest,
     }
   }
 
-  const { expectedStock: _expectedStock, ...updates } = req.body;
+  const { expectedStock: _expectedStock, tokenikoQuote: _tokenikoQuote, tokenikoId: _tokenikoId, ...updates } = req.body;
   productsList[index] = {
     ...productsList[index],
     ...updates,
     title: req.body.title ? String(req.body.title).trim() : productsList[index].title,
     pricingMode: nextPricingMode,
+    tokenikoId: nextPricingMode === 'tokeniko' ? nextSourceId : undefined,
     fixedPrice: nextPricingMode === 'fixed' ? Math.round(Number(nextFixedPrice)) : undefined,
     pearlPrice: nextPricingMode === 'fixed' ? 0 : pearlPriceVal.value,
     weight: nextPricingMode === 'fixed' ? 0 : req.body.weight !== undefined ? Number(Number(req.body.weight).toFixed(3)) : productsList[index].weight,
@@ -1264,10 +1322,12 @@ app.put('/api/admin/products/:id', requireAdminAuth, (req: AuthenticatedRequest,
         : productsList[index].discountPercent,
     stock: req.body.stock !== undefined ? Math.max(0, Number(req.body.stock)) : productsList[index].stock,
     features: req.body.features !== undefined ? cleanFeatures(req.body.features) : productsList[index].features,
+    ...(bar ? tokenikoProductFields(bar) : {}),
   };
 
   // Availability and pricing are calculated by the server, never persisted from an admin form.
   delete productsList[index].availableStock;
+  delete productsList[index].tokenikoQuote;
   delete (productsList[index] as any).calculatedPrice;
   delete (productsList[index] as any).priceBreakdown;
   saveProductsToDb(productsList);
@@ -1275,7 +1335,8 @@ app.put('/api/admin/products/:id', requireAdminAuth, (req: AuthenticatedRequest,
     admin: req.user?.email,
     productId: productsList[index].id,
   });
-  res.json({ ...productsList[index], availableStock: getAvailableStock(productsList[index]) });
+  const updatedProduct = productsList[index];
+  res.json(nextPricingMode === 'tokeniko' ? presentProduct(updatedProduct, snapshot) : { ...updatedProduct, availableStock: getAvailableStock(updatedProduct) });
 });
 
 // Dedicated fast endpoint to directly update making charge & profit on a specific gold product
@@ -1287,6 +1348,11 @@ app.patch('/api/admin/products/:id/pricing', requireAdminAuth, (req: Authenticat
   }
 
   const { customMakingChargePercent, customProfitPercent, discountPercent } = req.body;
+
+  if (usesTokeniko(productsList[index])) {
+    res.status(400).json({ error: 'قیمت شمش از توکنیکو و سود ثابت ۷٪ تعیین می‌شود.' });
+    return;
+  }
 
   if (customMakingChargePercent !== undefined) {
     productsList[index].customMakingChargePercent =
@@ -1358,13 +1424,18 @@ const collectionAction = (action: (req: AuthenticatedRequest) => unknown, log: s
     throw error;
   }
 };
-app.post('/api/admin/collections', requireAdminAuth, collectionAction(req => collections.add(req.body || {}), 'افزودن کالکشن توسط مدیر'));
+app.post('/api/admin/collections', requireAdminAuth, collectionAction(req => {
+  if (req.body?.priceSource === 'tokeniko' && productsList.some(product => product.collection === String(req.body.name || '').trim().slice(0, 40).toUpperCase())) {
+    throw new CollectionError('برای کالکشن توکنیکو نامی انتخاب کنید که محصولی به آن وابسته نیست.', 409);
+  }
+  return collections.add(req.body || {});
+}, 'افزودن کالکشن توسط مدیر'));
 app.put('/api/admin/collections/order', requireAdminAuth, collectionAction(req => collections.reorder(req.body?.ids), 'تغییر ترتیب کالکشن‌ها توسط مدیر'));
 app.put('/api/admin/collections/:id', requireAdminAuth, collectionAction(req => {
   const result = collections.update(String(req.params.id), req.body || {}, productsList);
   return result;
 }, 'ویرایش کالکشن توسط مدیر'));
-app.delete('/api/admin/collections/:id', requireAdminAuth, collectionAction(req => { collections.remove(String(req.params.id)); return { success: true }; }, 'حذف کالکشن توسط مدیر'));
+app.delete('/api/admin/collections/:id', requireAdminAuth, collectionAction(req => { collections.remove(String(req.params.id), productsList); return { success: true }; }, 'حذف کالکشن توسط مدیر'));
 
 // 5. Settings
 app.get('/api/settings', (_req: Request, res: Response) => {
@@ -1549,7 +1620,7 @@ app.get('/api/orders/track/:trackingCode', (req: Request, res: Response) => {
 });
 
 // Server-Side Price Quote generation with a ten-minute payment reservation.
-app.post('/api/orders/quote', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/orders/quote', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   const { items } = req.body;
   const nowForQuote = Date.now();
   store.get('quoteOwners', req.user!.uid);
@@ -1567,6 +1638,8 @@ app.post('/api/orders/quote', requireAuth, (req: AuthenticatedRequest, res: Resp
   let computedTotalWeight = 0;
   let computedTotalPrice = 0;
   const quoteItems: ServerPriceQuote['items'] = [];
+  const snapshot = items.some(item => productsList.some(product => product.id === item?.productId && usesTokeniko(product)))
+    ? await tokenikoSnapshot() : undefined;
 
   for (const itm of items) {
     if (!itm || !itm.productId) {
@@ -1584,11 +1657,17 @@ app.post('/api/orders/quote', requireAuth, (req: AuthenticatedRequest, res: Resp
       return;
     }
 
-    const priceBreakdown = calculateProductPrice(product, currentGoldPrice, pricingSettings);
+    const priced = pricedProduct(product, snapshot);
+    const external = priced.pricingMode === 'tokeniko';
+    const priceBreakdown = calculateProductPrice(priced, currentGoldPrice, pricingSettings);
+    if (external && priceBreakdown.finalPrice <= 0) {
+      res.status(503).json({ error: 'قیمت شمش از توکنیکو در دسترس نیست. کمی بعد دوباره تلاش کنید.' });
+      return;
+    }
     const unitPrice = priceBreakdown.finalPrice;
     const itemTotal = unitPrice * qty;
 
-    if (product.pricingMode !== 'fixed') computedTotalWeight += product.weight * qty;
+    if (product.pricingMode !== 'fixed' && !external) computedTotalWeight += product.weight * qty;
     computedTotalPrice += itemTotal;
 
     quoteItems.push({
@@ -1599,8 +1678,9 @@ app.post('/api/orders/quote', requireAuth, (req: AuthenticatedRequest, res: Resp
       unitPrice,
       quantity: qty,
       totalPrice: itemTotal,
-      goldPriceAtOrder: product.pricingMode === 'fixed' ? 0 : currentGoldPrice,
-      goldSale: productGoldSale(product, pricingSettings),
+      goldPriceAtOrder: product.pricingMode === 'fixed' || external ? 0 : currentGoldPrice,
+      goldSale: external ? undefined : productGoldSale(product, pricingSettings),
+      ...(external ? { priceSource: 'tokeniko' as const } : {}),
       makingChargePercent: priceBreakdown.effectiveMakingChargePercent,
     });
   }
@@ -1820,6 +1900,7 @@ app.post('/api/orders', requireAuth, async (req: AuthenticatedRequest, res: Resp
             err.statusCode = 404;
             throw err;
           }
+          if (usesTokeniko(product)) throw Object.assign(new Error('برای ثبت سفارش شمش، ابتدا پیش‌فاکتور دریافت کنید.'), { statusCode: 400 });
           const priceBreakdown = calculateProductPrice(product, effectiveGoldPrice, pricingSettings);
           const unitPrice = priceBreakdown.finalPrice;
           const itemTotal = unitPrice * itm.quantity;
