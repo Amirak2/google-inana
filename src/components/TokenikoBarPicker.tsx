@@ -2,13 +2,36 @@ import { useState, type FC } from 'react';
 import { readApiResponse } from '../utils/apiResponse';
 import { formatToman, toPersianDigits } from '../utils/persianFormatter';
 import { getAuthHeaders } from '../utils/authHelper';
+import { calculateProductPrice, isTokenikoMarkupPercent, MAX_TOKENIKO_MARKUP_PERCENT } from '../utils/pricingEngine';
+import type { Product } from '../types';
 
-type BarOption = { id: string; title: string; grams: number; metal: 'gold' | 'silver'; finalPrice: number };
+type BarOption = {
+  id: string;
+  title: string;
+  grams: number;
+  metal: 'gold' | 'silver';
+  tokenikoQuote: Product['tokenikoQuote'];
+};
 
-export const TokenikoBarPicker: FC<{ value?: string; onSelect: (bar: BarOption) => void }> = ({ value, onSelect }) => {
+type Props = {
+  value?: string;
+  markupPercent?: number;
+  onMarkupChange: (percent: number | undefined) => void;
+  onSelect: (bar: BarOption) => void;
+};
+
+export const TokenikoBarPicker: FC<Props> = ({ value, markupPercent, onMarkupChange, onSelect }) => {
   const [bars, setBars] = useState<BarOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const selectedBar = bars.find(bar => bar.id === value);
+  const previewPrice = isTokenikoMarkupPercent(markupPercent) && selectedBar
+    ? calculateProductPrice({
+      pricingMode: 'tokeniko',
+      tokenikoMarkupPercent: markupPercent,
+      tokenikoQuote: selectedBar.tokenikoQuote,
+    }, 0).finalPrice
+    : 0;
   async function loadBars() {
     setLoading(true);
     setError('');
@@ -33,7 +56,7 @@ export const TokenikoBarPicker: FC<{ value?: string; onSelect: (bar: BarOption) 
       {value && !bars.some(bar => bar.id === value) && <option value={value}>شمش ثبت‌شده ({value})</option>}
       {(['gold', 'silver'] as const).map(metal => <optgroup key={metal} label={metal === 'gold' ? 'طلا' : 'نقره'}>
         {bars.filter(bar => bar.metal === metal).map(bar => <option key={bar.id} value={bar.id}>
-          {bar.title} · {toPersianDigits(bar.grams)} گرم · {formatToman(bar.finalPrice)}
+          {bar.title} · {toPersianDigits(bar.grams)} گرم
         </option>)}
       </optgroup>)}
     </select>
@@ -41,6 +64,14 @@ export const TokenikoBarPicker: FC<{ value?: string; onSelect: (bar: BarOption) 
       {loading ? 'در حال دریافت…' : bars.length ? 'تازه‌سازی فهرست توکنیکو' : 'دریافت فهرست توکنیکو'}
     </button>
     {error && <p role="alert" className="text-rose-300">{error}</p>}
-    <p className="text-slate-400">قیمت فروش توکنیکو پس از تبدیل به تومان، با ۷٪ سود نمایش داده می‌شود.</p>
+    <div>
+      <label htmlFor="tokeniko-markup" className="block text-[#D4AF37] font-bold mb-1">درصد روی قیمت توکنیکو</label>
+      <input id="tokeniko-markup" type="number" inputMode="decimal" min="0" max={MAX_TOKENIKO_MARKUP_PERCENT} step="any" required
+        value={markupPercent ?? ''}
+        onChange={event => onMarkupChange(event.target.value === '' ? undefined : event.target.valueAsNumber)}
+        className="w-full sm:max-w-48 bg-[#0A1120] border border-slate-700 rounded-xl px-3 py-2 text-white"
+      />
+      {previewPrice > 0 && <p role="status" className="mt-2 text-slate-300">قیمت فروش با این درصد {formatToman(previewPrice)}</p>}
+    </div>
   </div>;
 };

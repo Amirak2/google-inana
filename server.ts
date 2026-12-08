@@ -16,7 +16,7 @@ import crypto from 'crypto';
 
 import { RETIRED_COLLECTION_NAMES, INITIAL_COLLECTIONS, INITIAL_PRODUCTS, PEARL_PRODUCTS, PEARL_GOLD_PRODUCTS, LETTER_PRODUCTS, SEA_PRODUCTS, UNCOLLECTED_GOLD_PRODUCTS, GUIDING_STAR_PRODUCT_ID, GUIDING_STAR_PHOTOS } from './src/data/seedData';
 import { GoldHistoryPoint, GoldPriceData, Order, OtherMarketsData, PricingSettings, Product, SystemLogModule } from './src/types';
-import { calculateProductPrice, DEFAULT_SETTINGS } from './src/utils/pricingEngine';
+import { calculateProductPrice, DEFAULT_SETTINGS, isTokenikoMarkupPercent } from './src/utils/pricingEngine';
 import { productGoldSale } from './src/utils/accounting';
 import { formatJalaliDateTime } from './src/utils/persianFormatter';
 import { createAuthStore } from './server/authStore';
@@ -1117,12 +1117,13 @@ app.get('/api/admin/tokeniko/bars', requireAdminAuth, async (_req: Authenticated
     res.status(503).json({ error: 'فهرست قیمت توکنیکو در دسترس نیست. دوباره تلاش کنید.' });
     return;
   }
-  res.json([...snapshot.bars.values()].map(bar => ({
-    id: bar.id, title: bar.title, metal: bar.metal, grams: bar.grams,
-    finalPrice: calculateProductPrice({
-      pricingMode: 'tokeniko', tokenikoQuote: { priceRial: bar.priceRial, expiresAt: snapshot.expiresAt },
-    }, 0).finalPrice,
-  })));
+  res.json([...snapshot.bars.values()].map(bar => {
+    const tokenikoQuote = { priceRial: bar.priceRial, expiresAt: snapshot.expiresAt };
+    return {
+      id: bar.id, title: bar.title, metal: bar.metal, grams: bar.grams, tokenikoQuote,
+      finalPrice: calculateProductPrice({ pricingMode: 'tokeniko', tokenikoQuote }, 0).finalPrice,
+    };
+  }));
 });
 
 app.post('/api/admin/products', requireAdminAuth, async (req: AuthenticatedRequest, res: Response) => {
@@ -1140,6 +1141,11 @@ app.post('/api/admin/products', requireAdminAuth, async (req: AuthenticatedReque
   const collectionName = req.body.collection ? String(req.body.collection).trim().slice(0, 80) : 'INANA SIGNATURE';
   const bindingError = tokenikoBindingError(mode, collectionName, req.body.tokenikoId);
   if (bindingError) { res.status(400).json({ error: bindingError }); return; }
+  const tokenikoMarkupPercent = req.body.tokenikoMarkupPercent;
+  if (mode === 'tokeniko' && tokenikoMarkupPercent !== undefined && !isTokenikoMarkupPercent(tokenikoMarkupPercent)) {
+    res.status(400).json({ error: 'درصد روی قیمت توکنیکو باید عددی بین ۰ تا ۱۰۰ باشد.' });
+    return;
+  }
   const snapshot = mode === 'tokeniko' ? await tokenikoSnapshot() : undefined;
   const bar = snapshot?.bars.get(String(req.body.tokenikoId).toLowerCase());
   if (mode === 'tokeniko' && !bar) { res.status(400).json({ error: 'شناسهٔ شمش در فهرست قیمت توکنیکو پیدا نشد. فهرست را تازه کنید.' }); return; }
@@ -1216,7 +1222,7 @@ app.post('/api/admin/products', requireAdminAuth, async (req: AuthenticatedReque
     isFeatured: Boolean(req.body.isFeatured),
     letter: req.body.letter ? String(req.body.letter).slice(0, 10) : undefined,
     createdAt: new Date().toISOString(),
-    ...(bar ? tokenikoProductFields(bar) : {}),
+    ...(bar ? { ...tokenikoProductFields(bar), tokenikoMarkupPercent } : {}),
   };
 
   productsList.unshift(newProduct);
@@ -1253,6 +1259,11 @@ app.put('/api/admin/products/:id', requireAdminAuth, async (req: AuthenticatedRe
   const nextSourceId = req.body.tokenikoId ?? productsList[index].tokenikoId;
   const bindingError = tokenikoBindingError(nextPricingMode, nextCollection, nextSourceId);
   if (bindingError) { res.status(400).json({ error: bindingError }); return; }
+  const tokenikoMarkupPercent = req.body.tokenikoMarkupPercent;
+  if (nextPricingMode === 'tokeniko' && tokenikoMarkupPercent !== undefined && !isTokenikoMarkupPercent(tokenikoMarkupPercent)) {
+    res.status(400).json({ error: 'درصد روی قیمت توکنیکو باید عددی بین ۰ تا ۱۰۰ باشد.' });
+    return;
+  }
   const snapshot = nextPricingMode === 'tokeniko' ? await tokenikoSnapshot() : undefined;
   const bar = snapshot?.bars.get(String(nextSourceId).toLowerCase());
   if (nextPricingMode === 'tokeniko' && !bar && (productsList[index].pricingMode !== 'tokeniko' || nextSourceId !== productsList[index].tokenikoId)) {
@@ -1301,6 +1312,7 @@ app.put('/api/admin/products/:id', requireAdminAuth, async (req: AuthenticatedRe
     title: req.body.title ? String(req.body.title).trim() : productsList[index].title,
     pricingMode: nextPricingMode,
     tokenikoId: nextPricingMode === 'tokeniko' ? nextSourceId : undefined,
+    tokenikoMarkupPercent: nextPricingMode === 'tokeniko' ? tokenikoMarkupPercent ?? productsList[index].tokenikoMarkupPercent : undefined,
     fixedPrice: nextPricingMode === 'fixed' ? Math.round(Number(nextFixedPrice)) : undefined,
     pearlPrice: nextPricingMode === 'fixed' ? 0 : pearlPriceVal.value,
     weight: nextPricingMode === 'fixed' ? 0 : req.body.weight !== undefined ? Number(Number(req.body.weight).toFixed(3)) : productsList[index].weight,
@@ -1350,7 +1362,7 @@ app.patch('/api/admin/products/:id/pricing', requireAdminAuth, (req: Authenticat
   const { customMakingChargePercent, customProfitPercent, discountPercent } = req.body;
 
   if (usesTokeniko(productsList[index])) {
-    res.status(400).json({ error: 'قیمت شمش از توکنیکو و سود ثابت ۷٪ تعیین می‌شود.' });
+    res.status(400).json({ error: 'درصد روی قیمت توکنیکو را از فرم ویرایش محصول تغییر دهید.' });
     return;
   }
 

@@ -73,7 +73,7 @@ export function AdminCollections({ onAddBar, onEditProduct }: { onAddBar: (colle
           <select className={field} value={draft.priceSource ?? 'store'} disabled={!!draft.id && countIn(collections.find(collection => collection.id === draft.id)?.name) > 0}
             onChange={event => setDraft({ ...draft, priceSource: event.target.value as CollectionInfo['priceSource'] })}>
             <option value="store">قیمت‌گذاری معمول سایت</option>
-            <option value="tokeniko">توکنیکو + ۷٪ سود</option>
+            <option value="tokeniko">نرخ توکنیکو با درصد قابل تنظیم برای هر شمش</option>
           </select>
           {draft.id && countIn(collections.find(collection => collection.id === draft.id)?.name) > 0 &&
             <span className="mt-1 block text-slate-400">برای تغییر منبع، ابتدا محصولات را از این کالکشن منتقل کنید.</span>}
@@ -113,7 +113,7 @@ export function AdminCollections({ onAddBar, onEditProduct }: { onAddBar: (colle
           <p className="font-bold text-white">{collection.titleFa}</p>
           <p className="mt-0.5 text-slate-400" dir="ltr">{collection.name}</p>
           <p className="mt-0.5 text-slate-400">{toPersianDigits(countIn(collection.name))} محصول</p>
-          {collection.priceSource === 'tokeniko' && <p className="mt-1 text-[#D4AF37]">توکنیکو + ۷٪ سود</p>}
+          {collection.priceSource === 'tokeniko' && <p className="mt-1 text-[#D4AF37]">نرخ توکنیکو</p>}
         </div>
         <div className="flex w-full flex-wrap justify-end gap-1.5 sm:w-auto">
           {collection.priceSource === 'tokeniko' && <button type="button" disabled={busy} onClick={() => onAddBar(collection)} className="rounded-lg border border-[#D4AF37]/50 px-3 py-2 text-[#E6CA65]">افزودن شمش</button>}
