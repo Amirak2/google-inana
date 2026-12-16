@@ -6,7 +6,7 @@ import { fileToProductPhoto } from '../utils/productPhoto';
 
 const EMPTY: Partial<CollectionInfo> = { titleFa: '', name: '', subtitleFa: '', description: '', accentQuote: '', coverImage: '' };
 const BULLION: Partial<CollectionInfo> = {
-  ...EMPTY, titleFa: 'شمش طلا و نقره', name: 'INANA BULLION', priceSource: 'tokeniko', coverImage: '/inana-logo-gold.png',
+  ...EMPTY, titleFa: 'شمش‌ها', name: 'INANA BULLION', priceSource: 'tokeniko', coverImage: '/inana-logo-gold.png',
 };
 const field = 'mt-1 w-full rounded-xl border border-slate-700 bg-[#060B14] px-3.5 py-2.5 text-white outline-none focus:border-[#D4AF37]';
 
@@ -59,7 +59,7 @@ export function AdminCollections({ onAddBar, onEditProduct }: { onAddBar: (colle
         <button type="button" disabled={busy} onClick={() => { setDraft({ ...EMPTY }); setMessage(''); setError(''); }} className="rounded-xl bg-[#D4AF37] px-4 py-2.5 font-bold text-slate-950 disabled:opacity-40">+ کالکشن جدید</button>
         {!collections.some(collection => collection.name === BULLION.name) && <button type="button" disabled={busy}
           onClick={() => { setDraft({ ...BULLION }); setMessage(''); setError(''); }}
-          className="rounded-xl border border-[#D4AF37]/50 px-4 py-2.5 font-bold text-[#D4AF37]">+ کالکشن شمش طلا و نقره</button>}
+          className="rounded-xl border border-[#D4AF37]/50 px-4 py-2.5 font-bold text-[#D4AF37]">+ کالکشن شمش‌ها</button>}
       </div>
     </div>
 

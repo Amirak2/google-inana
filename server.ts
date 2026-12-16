@@ -1104,7 +1104,7 @@ function tokenikoBindingError(mode: unknown, collectionName: unknown, sourceId: 
 
 function tokenikoProductFields(bar: TokenikoBar): Partial<Product> {
   return {
-    tokenikoId: bar.id, weight: bar.grams, purity: `خلوص ${bar.fineness} از هزار`,
+    tokenikoId: bar.id, weight: bar.grams, purity: `${bar.fineness} از ۱۰۰۰`,
     category: bar.metal === 'gold' ? 'شمش طلا' : 'شمش نقره',
     customMakingChargePercent: 0, customProfitPercent: null,
     pearlPrice: 0, additionalCost: 0, stoneCost: 0, discountPercent: 0,
@@ -1120,7 +1120,7 @@ app.get('/api/admin/tokeniko/bars', requireAdminAuth, async (_req: Authenticated
   res.json([...snapshot.bars.values()].map(bar => {
     const tokenikoQuote = { priceRial: bar.priceRial, expiresAt: snapshot.expiresAt };
     return {
-      id: bar.id, title: bar.title, metal: bar.metal, grams: bar.grams, tokenikoQuote,
+      id: bar.id, title: bar.title, metal: bar.metal, grams: bar.grams, fineness: bar.fineness, tokenikoQuote,
       finalPrice: calculateProductPrice({ pricingMode: 'tokeniko', tokenikoQuote }, 0).finalPrice,
     };
   }));

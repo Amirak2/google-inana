@@ -47,8 +47,9 @@ export function calculateProductPrice(
     const quote = product.tokenikoQuote;
     const sourcePrice = quote && Number.isSafeInteger(quote.priceRial) && quote.priceRial >= 10 && quote.expiresAt > Date.now()
       ? quote.priceRial / 10 : 0;
+    // Bars: Tokeniko's price plus the margin, rounded to 1,000 tomans like the gold prices.
     const fixedPrice = external
-      ? sourcePrice * (100 + markupPercent) / 100
+      ? Math.round(sourcePrice * (100 + markupPercent) / 100 / 1000) * 1000
       : Number.isFinite(product.fixedPrice) ? Math.max(0, product.fixedPrice || 0) : 0;
     const discountPercent = external ? 0 : Math.min(90, Math.max(0, product.discountPercent || 0));
     const discountAmount = fixedPrice * discountPercent / 100;

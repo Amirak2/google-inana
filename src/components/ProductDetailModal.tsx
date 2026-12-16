@@ -185,7 +185,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
               <div className="flex items-center gap-2 mb-2">
                 <span className="text-xs text-[#E6CA65] font-semibold">{product.category}</span>
                 <span className="text-slate-500">•</span>
-                <span className="text-xs text-slate-300">{product.purity}{isFixed || isTokeniko ? '' : ' (استاندارد ۷۵۰)'}</span>
+                <span className="text-xs text-slate-300">{isTokeniko ? `خلوص ${toPersianDigits(product.purity)}` : product.purity}{isFixed || isTokeniko ? '' : ' (استاندارد ۷۵۰)'}</span>
               </div>
 
               <h2 className="hidden lg:block text-3xl font-extrabold text-white mb-4">
@@ -196,7 +196,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
               <div className="bg-[#0A1224] border border-[#D4AF37]/30 rounded-2xl p-3.5 mb-6 flex items-center justify-between text-xs shadow-sm">
                 <div className="flex items-center gap-2 text-slate-200">
                   <Sparkles className="w-4 h-4 text-[#D4AF37]" />
-                  <span>{isTokeniko ? 'قیمت روز این شمش از توکنیکو دریافت می‌شود.' : isFixed ? 'قیمت این محصول ثابت است و به نرخ طلا وابسته نیست.' : 'قیمت این محصول با توجه به قیمت روز طلا محاسبه شده است.'}</span>
+                  <span>{isTokeniko ? 'قیمت این شمش با نرخ روز بازار به‌روز می‌شود.' : isFixed ? 'قیمت این محصول ثابت است و به نرخ طلا وابسته نیست.' : 'قیمت این محصول با توجه به قیمت روز طلا محاسبه شده است.'}</span>
                 </div>
                 {!isFixed && !isTokeniko && <span className="text-[#E6CA65] font-bold">
                   نرخ ۱۸ عیار: {priceReady ? formatToman(goldPrice.pricePerGram) : 'در حال دریافت...'}
@@ -206,14 +206,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
               {/* Key Specs Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
                 {!isFixed && <div className="bg-[#081224] border border-[#D4AF37]/20 p-3 rounded-xl text-center">
-                  <span className="text-[11px] text-slate-400 block">وزن طلا</span>
+                  <span className="text-[11px] text-slate-400 block">{isTokeniko ? (product.category.includes('نقره') ? 'وزن نقره' : 'وزن طلا') : 'وزن طلا'}</span>
                   <span className="text-sm font-bold text-white mt-1 block">
-                    {formatWeight(product.weight, true)}
+                    {isTokeniko ? `${toPersianDigits(product.weight)} گرم` : formatWeight(product.weight, true)}
                   </span>
                 </div>}
                 <div className="bg-[#081224] border border-[#D4AF37]/20 p-3 rounded-xl text-center">
-                  <span className="text-[11px] text-slate-400 block">{isFixed ? 'کیفیت' : 'عیار قطعه'}</span>
-                  <span className="text-sm font-bold text-white mt-1 block">{product.purity}</span>
+                  <span className="text-[11px] text-slate-400 block">{isFixed ? 'کیفیت' : isTokeniko ? 'خلوص' : 'عیار قطعه'}</span>
+                  <span className="text-sm font-bold text-white mt-1 block">{isTokeniko ? toPersianDigits(product.purity) : product.purity}</span>
                 </div>
                 <div className="bg-[#081224] border border-[#D4AF37]/20 p-3 rounded-xl text-center">
                   <span className="text-[11px] text-slate-400 block">وضعیت موجودی</span>

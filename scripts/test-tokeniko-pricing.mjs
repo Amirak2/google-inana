@@ -55,14 +55,14 @@ const goldProduct = await request('/api/admin/products', 'POST', draft);
 assert.equal(goldProduct.status, 201, JSON.stringify(goldProduct.body));
 const { id } = goldProduct.body;
 assert.equal(goldProduct.body.weight, 1);
-assert.equal(goldProduct.body.calculatedPrice, 40_538_020);
-assert.equal(calculateProductPrice(goldProduct.body, 0).finalPrice, 40_538_020);
+assert.equal(goldProduct.body.calculatedPrice, 40_538_000);
+assert.equal(calculateProductPrice(goldProduct.body, 0).finalPrice, 40_538_000);
 assert.equal(store.get('products', id).tokenikoQuote, undefined);
 assert.equal((await request(`/api/admin/collections/${collection.body.id}`, 'PUT', { priceSource: 'store' })).status, 409);
 assert.equal((await request(`/api/admin/collections/${collection.body.id}`, 'DELETE')).status, 409);
 assert.equal((await request(`/api/admin/products/${id}/pricing`, 'PATCH', { discountPercent: 40 })).status, 400);
 const forgedQuote = { priceRial: 10, expiresAt: Date.now() + 600000 };
-assert.equal((await request(`/api/admin/products/${id}`, 'PUT', { tokenikoQuote: forgedQuote })).body.calculatedPrice, 40_538_020);
+assert.equal((await request(`/api/admin/products/${id}`, 'PUT', { tokenikoQuote: forgedQuote })).body.calculatedPrice, 40_538_000);
 assert.equal((await request('/api/admin/products', 'POST', { ...draft, tokenikoMarkupPercent: -1 })).status, 400);
 assert.equal((await request(`/api/admin/products/${id}`, 'PUT', { tokenikoMarkupPercent: 101 })).status, 400);
 assert.equal((await request(`/api/admin/products/${id}`, 'PUT', { tokenikoMarkupPercent: '8.75' })).status, 400);
@@ -71,7 +71,7 @@ assert.equal(zeroMarkup.status, 200);
 assert.equal(zeroMarkup.body.calculatedPrice, 37_886_000);
 const customGold = await request(`/api/admin/products/${id}`, 'PUT', { tokenikoMarkupPercent: 8.75 });
 assert.equal(customGold.status, 200);
-assert.equal(customGold.body.calculatedPrice, 41_201_025);
+assert.equal(customGold.body.calculatedPrice, 41_201_000);
 assert.equal(store.get('products', id).tokenikoMarkupPercent, 8.75);
 
 const silverProduct = await request('/api/admin/products', 'POST', {
@@ -79,7 +79,7 @@ const silverProduct = await request('/api/admin/products', 'POST', {
 });
 assert.equal(silverProduct.status, 201);
 assert.equal(silverProduct.body.category, 'شمش نقره');
-assert.equal(silverProduct.body.calculatedPrice, 2_017_125);
+assert.equal(silverProduct.body.calculatedPrice, 2_017_000);
 assert.equal((await request(`/api/admin/products/${silverProduct.body.id}`, 'PUT', { description: 'ویرایش توضیحات' })).body.tokenikoMarkupPercent, 12.5);
 const bars = await request('/api/admin/tokeniko/bars');
 assert.equal(bars.body.find(bar => bar.id === silverId).tokenikoQuote.priceRial, silver.SellPrice);
@@ -93,7 +93,7 @@ assert.ok(ordinary && fixed);
 const items = [goldProduct.body, silverProduct.body, ordinary].map(product => ({ productId: product.id, quantity: 1 }));
 const quote = await request('/api/orders/quote', 'POST', { items });
 assert.equal(quote.status, 200, JSON.stringify(quote.body));
-assert.equal(quote.body.totalPrice, 41_201_025 + 2_017_125 + ordinary.calculatedPrice);
+assert.equal(quote.body.totalPrice, 41_201_000 + 2_017_000 + ordinary.calculatedPrice);
 assert.equal(quote.body.totalWeight, ordinary.weight);
 assert.equal(quote.body.items[0].goldPriceAtOrder, 0);
 assert.equal(quote.body.items[1].goldSale, undefined);
@@ -105,7 +105,7 @@ const orderBody = {
 };
 assert.equal((await request('/api/orders', 'POST', orderBody)).status, 400, 'Bullion requires a server quote');
 const changedAfterQuote = await request(`/api/admin/products/${id}`, 'PUT', { tokenikoMarkupPercent: 20 });
-assert.equal(changedAfterQuote.body.calculatedPrice, 45_463_200);
+assert.equal(changedAfterQuote.body.calculatedPrice, 45_463_000);
 const realNow = Date.now;
 try {
   unavailable = true;
@@ -123,3 +123,12 @@ try {
   assert.equal((await request(`/api/products/${ordinary.id}`)).body.calculatedPrice, ordinary.calculatedPrice);
 } finally { Date.now = realNow; }
 console.log('PASS: isolated Tokeniko collection and pricing, rial conversion, gold/silver checkout, feed failure and honored quotes.');
+
+// The bullion collection is called «شمش‌ها»; an old collection with the first name is renamed once.
+{
+  const { createCollections } = await import('../server/collections.ts');
+  const records = new Map([['collections', new Map([['b', { id: 'b', name: 'INANA BULLION', titleFa: 'شمش طلا و نقره', coverImage: '/x.png', sortOrder: 0, priceSource: 'tokeniko' }]])], ['migrations', new Map([['collectionsInStore20261118V1', true]])]]);
+  const fakeStore = { map: b => { if (!records.has(b)) records.set(b, new Map()); return records.get(b); }, get: (b, k) => records.get(b)?.get(k), set: (b, k, v) => { if (!records.has(b)) records.set(b, new Map()); records.get(b).set(k, v); } };
+  assert.equal(createCollections(fakeStore, []).list()[0].titleFa, 'شمش‌ها');
+  console.log('PASS: the bullion collection is named «شمش‌ها».');
+}

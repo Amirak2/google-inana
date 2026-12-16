@@ -139,6 +139,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView }
           </h3>
           {isFixed ? (
             <p className="mt-1 sm:mt-2 truncate text-[11px] sm:text-xs text-slate-300">{product.category}</p>
+          ) : isTokeniko ? (
+            <p className="mt-1 sm:mt-2 truncate text-[11px] sm:text-xs text-slate-300">{product.category} · <span className="font-bold text-white">{toPersianDigits(product.weight)} گرم</span></p>
           ) : (
             <p className="mt-1 sm:mt-2 truncate text-[11px] sm:text-xs text-slate-300">وزن: <span className="font-bold text-white">{hasWeightOptions ? weightOptions.map(option => formatWeight(option.weight)).join(' / ') : formatWeight(product.weight)}</span></p>
           )}
