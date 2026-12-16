@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
+import { YaldaGreeting, YaldaHeroDecor } from './YaldaDecor';
 import { useGoldStore } from '../context/GoldStoreContext';
 import type { CollectionInfo } from '../types';
 import { collectionCover } from '../utils/collectionCover';
@@ -40,7 +41,8 @@ function CollectionCard({ collection, index, cover, tall, onOpen }: {
  * Phones swipe through the collections; wide screens show them as a gallery wall.
  */
 export const CollectionsHero: React.FC = () => {
-  const { collections, products, openCatalog, setActiveTab } = useGoldStore();
+  const { collections, products, openCatalog, setActiveTab, settings } = useGoldStore();
+  const yalda = settings.seasonalTheme === 'yalda';
   const open = (name: string) => { openCatalog({ selectedCollection: name }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const go = (tab: 'collections' | 'shop') => { setActiveTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const wall = collections.slice(0, 5);
@@ -52,12 +54,14 @@ export const CollectionsHero: React.FC = () => {
       {/* Soft gold light and a faint dot pattern behind everything; nothing is laid over the photos. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 inana-pattern-bg opacity-60 [mask-image:linear-gradient(to_bottom,black,transparent_75%)]" />
       <div aria-hidden="true" className="pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(212,175,55,0.18),transparent)]" />
+      {yalda && <YaldaHeroDecor />}
 
       <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-5 sm:gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
         {/* Brand */}
         <div className="flex flex-col items-center text-center lg:col-span-4">
           <img src="/inana-logo-gold.png" alt="لوگوی اینانا گلد" width={88} height={88} draggable={false}
             className="hidden object-contain sm:block sm:h-20 sm:w-20" />
+          {yalda && <YaldaGreeting />}
           <h1 id="inana-hero-title" dir="ltr" className="sm:mt-4 whitespace-nowrap font-serif-brand text-[clamp(26px,7vw,52px)] lg:text-[34px] xl:text-[40px] font-bold uppercase leading-none tracking-[0.22em] lg:tracking-[0.18em] -mr-[0.22em] lg:-mr-[0.18em] gold-gradient-text">
             INANA GOLD
           </h1>

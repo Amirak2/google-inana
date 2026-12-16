@@ -62,6 +62,7 @@ import { formatToman, formatWeight, toPersianDigits } from '../utils/persianForm
 import { calculateProductPrice, calculateCustomGoldQuotation, DEFAULT_TOKENIKO_MARKUP_PERCENT, isTokenikoMarkupPercent } from '../utils/pricingEngine';
 import { SystemLogsViewer } from './SystemLogsViewer';
 import { AdminCollections } from './AdminCollections';
+import { AdminAppearance } from './AdminAppearance';
 import { TokenikoBarPicker } from './TokenikoBarPicker';
 import type { CollectionInfo } from '../types';
 import { getAuthHeaders } from '../utils/authHelper';
@@ -652,6 +653,7 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
     { id: 'accounting', label: 'حسابداری و سود', icon: CreditCard },
     { id: 'products', label: 'مدیریت کل محصولات', icon: Package },
     { id: 'collections', label: 'کالکشن‌ها', icon: Layers },
+    { id: 'appearance', label: 'ظاهر سایت', icon: Sparkles },
     { id: 'users', label: 'کاربران', icon: Users },
     { id: 'direct-pricing', label: 'تنظیم مستقیم اجرت و سود طلا', icon: Percent },
     { id: 'gold-rate', label: 'نرخ پایه و فرمول', icon: TrendingUp },
@@ -728,6 +730,7 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
         {/* TAB 1: DIRECT SINGLE-PRODUCT MAKING CHARGE & PROFIT CONFIGURATOR (MAIN) */}
         {/* ========================================================================= */}
         {activeAdminTab === 'accounting' && <AccountingDashboard />}
+        {activeAdminTab === 'appearance' && <AdminAppearance />}
         {activeAdminTab === 'collections' && <AdminCollections onAddBar={startAddBar} onEditProduct={startEditProduct} />}
         {activeAdminTab === 'direct-pricing' && (
           <div className="space-y-8">

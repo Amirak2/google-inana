@@ -38,6 +38,8 @@ export interface PricingSettings {
   bankCardHolder?: string; // e.g. "امیر بی‌اشد (گالری طلا و جواهر اینانا)"
   bankName?: string;       // e.g. "بانک ملی ایران"
   bankSheba?: string;      // e.g. "IR-120170000000108876543210"
+  /** A seasonal look the admin can switch on and off (e.g. Shab-e Yalda); null or absent means none. */
+  seasonalTheme?: 'yalda' | null;
 }
 
 export interface Product {
