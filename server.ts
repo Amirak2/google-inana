@@ -1475,6 +1475,7 @@ app.put('/api/admin/settings', requireAdminAuth, (req: AuthenticatedRequest, res
     bankCardHolder: req.body.bankCardHolder !== undefined ? String(req.body.bankCardHolder).trim().slice(0, 100) : pricingSettings.bankCardHolder,
     bankName: req.body.bankName !== undefined ? String(req.body.bankName).trim().slice(0, 50) : pricingSettings.bankName,
     bankSheba: req.body.bankSheba !== undefined ? String(req.body.bankSheba).trim().slice(0, 40) : pricingSettings.bankSheba,
+    seasonalTheme: req.body.seasonalTheme !== undefined ? (req.body.seasonalTheme === 'yalda' ? 'yalda' : null) : pricingSettings.seasonalTheme ?? null,
   };
   saveSettingsToDb(pricingSettings);
   logger.security('ADMIN', `ویرایش تنظیمات مالی و فرمول طلا توسط مدیر`, {

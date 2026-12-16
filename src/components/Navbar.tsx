@@ -18,6 +18,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { InanaLogo } from './InanaLogo';
+import { YaldaGarland } from './YaldaDecor';
 import { useGoldStore } from '../context/GoldStoreContext';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationsContext';
@@ -35,6 +36,7 @@ export const Navbar: React.FC = () => {
     searchQuery,
     setSearchQuery,
     openCatalog,
+    settings,
   } = useGoldStore();
 
   const { currentUser, userProfile, isAdmin, openAuthModal, logout } = useAuth();
@@ -441,6 +443,7 @@ export const Navbar: React.FC = () => {
           </div>
         </div>
       )}
+      {settings.seasonalTheme === 'yalda' && <YaldaGarland />}
     </header>
   );
 };
