@@ -41,3 +41,5 @@ assert.ok(hero.includes("{yalda && <YaldaGreeting />}") && hero.includes('{yalda
 assert.ok(nav.includes("settings.seasonalTheme === 'yalda' && <YaldaGarland />"));
 assert.ok(admin_ui.includes('role="switch"') && admin_ui.includes("seasonalTheme: yalda ? null : 'yalda'"));
 console.log('PASS: the Yalda theme is switched on and off from the admin panel and only decorates while on.');
+const decor = await readFile(new URL('../src/components/YaldaDecor.tsx', import.meta.url), 'utf8');
+assert.ok(decor.includes('یلدا مبارک') && !decor.includes('شب یلدا مبارک'), 'The greeting reads «یلدا مبارک»');

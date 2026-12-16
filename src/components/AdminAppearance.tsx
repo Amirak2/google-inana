@@ -37,7 +37,7 @@ export const AdminAppearance: React.FC = () => {
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-bold text-white">تم شب یلدا</h3>
-          <p className="mt-1 text-slate-400">صفحهٔ اول: نوشتهٔ «شب یلدا مبارک» بالای نام اینانا، انار و هندوانه کنار آن. همهٔ صفحه‌ها: رشتهٔ دانه‌های انار زیر نوار بالای سایت.</p>
+          <p className="mt-1 text-slate-400">صفحهٔ اول: نوشتهٔ «یلدا مبارک» بالای نام اینانا، انار و هندوانه کنار آن. همهٔ صفحه‌ها: رشتهٔ دانه‌های انار زیر نوار بالای سایت.</p>
         </div>
         <button type="button" role="switch" aria-checked={yalda} disabled={busy} onClick={() => void toggle()}
           className={`flex min-h-11 items-center gap-2 rounded-xl px-4 font-bold disabled:opacity-50 ${yalda ? 'bg-[#A3122A] text-white' : 'border border-[#D4AF37]/60 text-[#E6CA65]'}`}>

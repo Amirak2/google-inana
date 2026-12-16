@@ -78,6 +78,6 @@ export const YaldaGreeting = () => (
   <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold sm:text-sm"
     style={{ color: RED, borderColor: 'rgba(163,18,42,0.35)', background: 'rgba(163,18,42,0.06)' }}>
     <Pomegranate className="h-4 w-4" />
-    شب یلدا مبارک
+    یلدا مبارک
   </span>
 );
