@@ -1114,7 +1114,7 @@ function tokenikoProductFields(bar: TokenikoBar): Partial<Product> {
 app.get('/api/admin/tokeniko/bars', requireAdminAuth, async (_req: AuthenticatedRequest, res: Response) => {
   const snapshot = await tokenikoSnapshot();
   if (!snapshot.expiresAt) {
-    res.status(503).json({ error: 'فهرست قیمت توکنیکو در دسترس نیست. دوباره تلاش کنید.' });
+    res.status(503).json({ error: `فهرست قیمت توکنیکو در دسترس نیست. ${snapshot.error || ''} چند ثانیه دیگر دوباره تلاش کنید.`.replace(/\s+/g, ' ') });
     return;
   }
   res.json([...snapshot.bars.values()].map(bar => {

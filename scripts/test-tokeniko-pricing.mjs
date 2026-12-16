@@ -113,6 +113,9 @@ try {
   assert.equal(productPriceReady(goldProduct.body, 25000000), false);
   const failed = await request('/api/orders/quote', 'POST', { items: [{ productId: id, quantity: 1 }] });
   assert.equal(failed.status, 503, JSON.stringify(failed.body));
+  const listFailure = await request('/api/admin/tokeniko/bars');
+  assert.equal(listFailure.status, 503);
+  assert.match(listFailure.body.error, /HTTP 503/, 'The admin sees why the Tokeniko list failed');
   assert.equal(store.map('quotes').size, 1, 'Missing price does not reserve new stock');
   const order = await request('/api/orders', 'POST', { ...orderBody, quoteId: quote.body.quoteId });
   assert.equal(order.status, 201, JSON.stringify(order.body));
@@ -131,4 +134,14 @@ console.log('PASS: isolated Tokeniko collection and pricing, rial conversion, go
   const fakeStore = { map: b => { if (!records.has(b)) records.set(b, new Map()); return records.get(b); }, get: (b, k) => records.get(b)?.get(k), set: (b, k, v) => { if (!records.has(b)) records.set(b, new Map()); records.get(b).set(k, v); } };
   assert.equal(createCollections(fakeStore, []).list()[0].titleFa, 'شمش‌ها');
   console.log('PASS: the bullion collection is named «شمش‌ها».');
+}
+
+// Failure reasons are readable for the shop owner.
+{
+  const { tokenikoFailureReason } = await import('../server/tokenikoPrices.ts');
+  assert.match(tokenikoFailureReason(Object.assign(new Error('x'), { name: 'TimeoutError' })), /زمان مجاز/);
+  assert.match(tokenikoFailureReason(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } })), /DNS/);
+  assert.match(tokenikoFailureReason(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })), /ECONNREFUSED/);
+  assert.match(tokenikoFailureReason(new Error('HTTP 403')), /HTTP 403/);
+  console.log('PASS: Tokeniko failures carry a readable reason.');
 }
