@@ -15,6 +15,13 @@ export function createCollections(store: Store, initial: CollectionInfo[]) {
     initial.forEach((collection, index) => store.set('collections', collection.id, { ...collection, sortOrder: index }));
     store.set('migrations', MIGRATION, true);
   }
+  // The owner asked for the bullion collection to be called «شمش‌ها»; rename it once if it still has its first name.
+  if (!store.get('migrations', 'bullionCollectionName20261216V1')) {
+    for (const [id, collection] of store.map<CollectionInfo>('collections')) {
+      if (collection.name === 'INANA BULLION' && collection.titleFa === 'شمش طلا و نقره') store.set('collections', id, { ...collection, titleFa: 'شمش‌ها' });
+    }
+    store.set('migrations', 'bullionCollectionName20261216V1', true);
+  }
 
   const list = (): CollectionInfo[] => [...store.map<CollectionInfo>('collections').values()]
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.titleFa.localeCompare(b.titleFa, 'fa'));

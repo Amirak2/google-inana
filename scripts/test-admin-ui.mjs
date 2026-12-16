@@ -238,25 +238,25 @@ try {
   assert.equal(document.querySelector('[role="alert"]'),null,'Retry clears copy error');
 
   await click(button('کالکشن‌ها'));
-  await click(button('+ کالکشن شمش طلا و نقره'));
+  await click(button('+ کالکشن شمش‌ها'));
   await click(button('ساخت کالکشن'));
   assert.equal(collections.at(-1).priceSource, 'tokeniko');
   await click(button('افزودن شمش'));
-  await click(button('دریافت فهرست توکنیکو'));
-  const barSelect = document.querySelector('#tokeniko-bar');
-  assert.ok(barSelect && !barSelect.disabled);
-  await update(() => {
-    barSelect.value = bullionSourceId;
-    barSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
-  });
+  // The bar list loads by itself, can be searched, and shows the selling price with the 7% margin.
+  const barList = document.querySelector('[aria-label="شمش‌های توکنیکو"]');
+  assert.ok(barList, 'The Tokeniko bar list is shown without an extra click');
+  const barButton = [...barList.querySelectorAll('button')].find(b => b.textContent.includes('شمش نقره آزمایشی'));
+  assert.ok(barButton && /(۱|1)[,٬](۹۱۹|919)[,٬](۰۰۰|000)/.test(barButton.textContent), 'Each bar shows the site price: 1,793,000 + 7% ≈ 1,919,000');
+  await click(barButton);
+  assert.equal(barButton.getAttribute('aria-pressed'), 'true');
   assert.equal(document.querySelector('[aria-label="عنوان محصول"]').value, 'شمش نقره آزمایشی');
-  assert.equal(field('موجودی محصول').value, '0');
+  assert.equal(field('موجودی محصول').value, '1', 'A new bar starts with one in stock');
   assert.equal(document.querySelector('[aria-label="کالکشن محصول"]').value, 'INANA BULLION');
   assert.equal(field('اجرت محصول'), null, 'Bullion has no jewelry markup controls');
   const markupInput = document.querySelector('#tokeniko-markup');
   assert.equal(markupInput.value, '7');
   await input(markupInput, 12.5);
-  assert.ok(document.body.textContent.includes('قیمت فروش با این درصد'));
+  assert.ok(document.body.textContent.includes('قیمت فروش در سایت'));
   await click(button('افزودن با آدرس تصویر'));
   await input(document.querySelector('input[aria-label="آدرس تصویر ۱"]'), 'https://local.test/silver.webp');
   await submit(document.querySelector('form'));

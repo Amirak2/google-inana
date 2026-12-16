@@ -407,7 +407,7 @@ export const AdminDashboard: React.FC = () => {
     setProductFormError(null);
     setProductForm({
       pricingMode: 'tokeniko', collection: collection.name, title: '', category: 'شمش طلا',
-      weight: 0, stock: 0, discountPercent: 0, images: [], tokenikoMarkupPercent: DEFAULT_TOKENIKO_MARKUP_PERCENT,
+      weight: 0, stock: 1, discountPercent: 0, images: [], tokenikoMarkupPercent: DEFAULT_TOKENIKO_MARKUP_PERCENT,
     });
     setActiveAdminTab('products');
     window.scrollTo({ top: 200, behavior: 'smooth' });
