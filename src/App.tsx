@@ -130,7 +130,7 @@ const MainLayout: React.FC = () => {
         )}
 
         {activeTab === 'partner' && (
-          <div className="relative pt-24 min-h-[90vh]">
+          <div className="relative pt-32 sm:pt-36 min-h-[90vh]">
             <div className="relative z-10">
               {authLoading ? (
                 <p role="status" className="py-24 text-center text-sm text-slate-400">در حال بررسی دسترسی…</p>
