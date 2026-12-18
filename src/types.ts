@@ -193,7 +193,7 @@ export interface GoldHistoryPoint {
   isEstimated?: boolean;
 }
 
-export type UserRole = 'admin' | 'customer';
+export type UserRole = 'admin' | 'customer' | 'partner';
 
 export interface UserProfile {
   uid: string;

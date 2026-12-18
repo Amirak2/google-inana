@@ -217,7 +217,7 @@ function sanitizeUser(u: StoredUser): UserProfile {
     username: u.username,
     displayName: u.displayName,
     phoneNumber: u.phoneNumber || '',
-    role: isAdmin ? 'admin' : 'customer',
+    role: isAdmin ? 'admin' : u.role === 'partner' ? 'partner' : 'customer',
     address: u.address || '',
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
@@ -425,8 +425,8 @@ function loginUser(
  * master account itself (and the owner's own account) can never be changed here.
  */
 function setUserRole(actorUid: string, targetUid: string, role: unknown): UserProfile {
-  if (actorUid !== 'ina_admin_master') throw Object.assign(new Error('فقط حساب اصلی مدیر می‌تواند دسترسی مدیر بدهد یا بردارد.'), { statusCode: 403 });
-  if (role !== 'admin' && role !== 'customer') throw Object.assign(new Error('نقش کاربر معتبر نیست.'), { statusCode: 400 });
+  if (actorUid !== 'ina_admin_master') throw Object.assign(new Error('فقط حساب اصلی مدیر می‌تواند دسترسی مدیر یا همکار بدهد یا بردارد.'), { statusCode: 403 });
+  if (role !== 'admin' && role !== 'customer' && role !== 'partner') throw Object.assign(new Error('نقش کاربر معتبر نیست.'), { statusCode: 400 });
   let target: StoredUser | undefined;
   for (const u of usersCache.values()) if (u.uid === targetUid) { target = u; break; }
   if (!target) throw Object.assign(new Error('کاربر مورد نظر یافت نشد.'), { statusCode: 404 });

@@ -35,6 +35,7 @@ import { defaultLockColor, isLockColor, offersLockColor } from './src/utils/lock
 import { cleanFeatures } from './src/utils/productFeatures';
 import { CollectionError, createCollections } from './server/collections';
 import { getTokenikoSnapshot, type TokenikoBar } from './server/tokenikoPrices';
+import { PARTNER_GROUPS, RATE_INFO, PartnerQuoteError, quoteFromRequest } from './server/partnerCalculator';
 
 export function createApp(store: Store, env: Record<string, any>) {
 const fetch: typeof globalThis.fetch = env.marketFetch || globalThis.fetch;
@@ -2600,10 +2601,45 @@ app.get('/api/admin/users', requireAdminAuth, (_req: AuthenticatedRequest, res: 
 app.put('/api/admin/users/:uid/role', requireAdminAuth, (req: AuthenticatedRequest, res: Response) => {
   try {
     const updated = setUserRole(req.user!.uid, String(req.params.uid), req.body?.role);
-    logger.security('ADMIN', `${updated.role === 'admin' ? 'دادن' : 'برداشتن'} دسترسی مدیر: ${updated.displayName || updated.phoneNumber}`, { admin: req.user?.email, userId: updated.uid });
+    const roleName = { admin: 'مدیر', partner: 'همکار', customer: 'مشتری' }[updated.role] || updated.role;
+    logger.security('ADMIN', `تغییر دسترسی کاربر به «${roleName}»: ${updated.displayName || updated.phoneNumber}`, { admin: req.user?.email, userId: updated.uid });
     res.json({ user: updated });
   } catch (error: any) {
     res.status(error.statusCode || 500).json({ error: error.statusCode ? error.message : 'تغییر دسترسی انجام نشد.' });
+  }
+});
+
+// Bulk-buyer calculator: only partners (and administrators) may open it. The master admin grants the partner role.
+const requirePartnerAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  const verified = extractAndVerifyUser(req);
+  if (!verified) {
+    res.status(401).json({ error: 'برای دیدن ماشین حساب همکاران وارد حساب کاربری خود شوید.' });
+    return;
+  }
+  if (verified.role !== 'partner' && verified.role !== 'admin') {
+    res.status(403).json({ error: 'این بخش فقط برای همکاران اینانا است. برای دسترسی با مدیریت تماس بگیرید.' });
+    return;
+  }
+  req.user = verified;
+  next();
+};
+
+app.get('/api/partner/bars', requirePartnerAuth, (_req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ groups: PARTNER_GROUPS, rates: RATE_INFO });
+});
+
+// The price is computed on the server; partners receive only their own price, never Inana's or the contact's share.
+app.get('/api/partner/quote', requirePartnerAuth, (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  try {
+    const { quote } = quoteFromRequest(req.query);
+    const { sitePrice, customerPrice, saving, discount, partnerPrice, gap, share } = quote;
+    res.json(req.user?.role === 'admin'
+      ? { sitePrice, customerPrice, saving, discount, internal: { partnerPrice, gap, share } }
+      : { sitePrice, customerPrice, saving, discount });
+  } catch (error: any) {
+    res.status(error instanceof PartnerQuoteError ? 400 : 500).json({ error: error instanceof PartnerQuoteError ? error.message : 'محاسبه انجام نشد.' });
   }
 });
 

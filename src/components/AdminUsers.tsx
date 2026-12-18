@@ -4,7 +4,7 @@ import { getAuthHeaders } from '../utils/authHelper';
 import { readApiResponse } from '../utils/apiResponse';
 import { formatToman, toPersianDigits } from '../utils/persianFormatter';
 import { latinDigits } from '../utils/accounting';
-import type { UserProfile } from '../types';
+import type { UserProfile, UserRole } from '../types';
 import { useAuth } from '../context/AuthContext';
 
 interface AdminUser extends UserProfile {
@@ -18,37 +18,42 @@ interface AdminUser extends UserProfile {
 const dateText = (iso?: string | null) => iso ? new Date(iso).toLocaleDateString('fa-IR', { timeZone: 'Asia/Tehran' }) : '—';
 const normalize = (value = '') => latinDigits(value).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').trim();
 
-// Registered accounts for the shop owner. Only the owner's master account can give or remove admin access.
+// Registered accounts for the shop owner. Only the owner's master account can give or remove admin or partner access.
 export const AdminUsers: React.FC = () => {
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'customers' | 'buyers' | 'admins'>('all');
+  const [filter, setFilter] = useState<'all' | 'customers' | 'buyers' | 'partners' | 'admins'>('all');
   const [changing, setChanging] = useState('');
   const [notice, setNotice] = useState('');
   const { currentUser } = useAuth();
   const isOwner = currentUser?.uid === 'ina_admin_master';
 
-  const changeRole = async (user: AdminUser) => {
-    const makeAdmin = user.role !== 'admin';
+  const changeRole = async (user: AdminUser, role: UserRole) => {
     const name = user.displayName || user.phoneNumber || 'این کاربر';
-    const question = makeAdmin
+    const question = role === 'admin'
       ? `به «${name}» دسترسی مدیر داده شود؟
 
 مدیرها همهٔ سفارش‌ها، اطلاعات مشتری‌ها و حسابداری را می‌بینند و می‌توانند محصولات و قیمت‌ها را تغییر دهند.`
-      : `دسترسی مدیر «${name}» برداشته شود؟`;
+      : role === 'partner'
+        ? `به «${name}» دسترسی همکار داده شود؟
+
+همکارها ماشین حساب خرید عمده شمش را می‌بینند، ولی به پنل مدیریت دسترسی ندارند.`
+        : `دسترسی ${user.role === 'admin' ? 'مدیر' : 'همکار'} «${name}» برداشته شود؟`;
     if (!window.confirm(question)) return;
     setChanging(user.uid); setError(''); setNotice('');
     try {
       const response = await fetch(`/api/admin/users/${encodeURIComponent(user.uid)}/role`, {
         method: 'PUT', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({ role: makeAdmin ? 'admin' : 'customer' }),
+        body: JSON.stringify({ role }),
       });
       await readApiResponse(response, 'تغییر دسترسی انجام نشد.');
-      setUsers(list => list && list.map(item => item.uid === user.uid ? { ...item, role: makeAdmin ? 'admin' : 'customer' } : item));
-      setNotice(makeAdmin ? `«${name}» حالا مدیر است. با یک بار تازه کردن صفحه، پنل مدیریت برایش باز می‌شود.` : `دسترسی مدیر «${name}» برداشته شد.`);
+      setUsers(list => list && list.map(item => item.uid === user.uid ? { ...item, role } : item));
+      setNotice(role === 'admin' ? `«${name}» حالا مدیر است. با یک بار تازه کردن صفحه، پنل مدیریت برایش باز می‌شود.`
+        : role === 'partner' ? `«${name}» حالا همکار است. با یک بار تازه کردن صفحه، «ماشین حساب همکاران» برایش باز می‌شود.`
+        : `دسترسی «${name}» برداشته شد و حالا مشتری عادی است.`);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'ارتباط با سرور برقرار نشد.');
     } finally { setChanging(''); }
@@ -67,16 +72,18 @@ export const AdminUsers: React.FC = () => {
   useEffect(() => { void load(); }, [load]);
 
   const all = users || [];
-  const customers = all.filter(user => user.role !== 'admin');
+  const customers = all.filter(user => user.role === 'customer');
+  const partners = all.filter(user => user.role === 'partner');
   const buyers = customers.filter(user => user.paidOrdersCount > 0);
   const admins = all.filter(user => user.role === 'admin');
   const filters = [
     { id: 'all', label: 'همه', count: all.length },
     { id: 'customers', label: 'مشتری‌ها', count: customers.length },
     { id: 'buyers', label: 'خریدکرده‌ها', count: buyers.length },
+    { id: 'partners', label: 'همکارها', count: partners.length },
     { id: 'admins', label: 'مدیرها', count: admins.length },
   ] as const;
-  const pool = filter === 'customers' ? customers : filter === 'buyers' ? buyers : filter === 'admins' ? admins : all;
+  const pool = filter === 'customers' ? customers : filter === 'buyers' ? buyers : filter === 'partners' ? partners : filter === 'admins' ? admins : all;
   const q = normalize(query);
   const visible = q ? pool.filter(user => [user.displayName, user.phoneNumber, user.username, user.address].some(text => normalize(text || '').includes(q))) : pool;
 
@@ -93,7 +100,7 @@ export const AdminUsers: React.FC = () => {
       {error && <p role="alert" className="rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 text-sm text-rose-300">{error}</p>}
       {notice && <p role="status" className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3 text-sm text-emerald-300">{notice}</p>}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         {filters.map(item => (
           <button type="button" key={item.id} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}
             className={`rounded-2xl border p-3 text-right transition-colors ${filter === item.id ? 'border-[#D4AF37] bg-[#D4AF37]/10' : 'border-slate-800 bg-[#0A1120] hover:border-slate-600'}`}>
@@ -122,8 +129,8 @@ export const AdminUsers: React.FC = () => {
                   ? <a href={`tel:${user.phoneNumber}`} dir="ltr" className="inline-block mt-1 font-mono text-sm text-[#E6CA65] hover:underline">{user.phoneNumber}</a>
                   : <span className="block mt-1 text-xs text-slate-500">شماره موبایل ثبت نشده</span>}
               </div>
-              <span className={`shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs ${user.role === 'admin' ? 'bg-[#D4AF37]/15 text-[#E6CA65]' : 'bg-slate-800 text-slate-300'}`}>
-                {user.role === 'admin' && <ShieldCheck className="w-3.5 h-3.5" />}{user.role === 'admin' ? 'مدیر' : 'مشتری'}
+              <span className={`shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs ${user.role === 'admin' ? 'bg-[#D4AF37]/15 text-[#E6CA65]' : user.role === 'partner' ? 'bg-sky-500/15 text-sky-300' : 'bg-slate-800 text-slate-300'}`}>
+                {user.role === 'admin' && <ShieldCheck className="w-3.5 h-3.5" />}{user.role === 'admin' ? 'مدیر' : user.role === 'partner' ? 'همکار' : 'مشتری'}
               </span>
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
@@ -134,10 +141,17 @@ export const AdminUsers: React.FC = () => {
             </dl>
             {user.address && <p className="border-t border-slate-800 pt-2 text-xs text-slate-300"><span className="text-slate-400">نشانی: </span>{user.address}</p>}
             {isOwner && user.uid !== 'ina_admin_master' && user.uid !== currentUser?.uid && (
-              <div className="flex justify-end border-t border-slate-800 pt-2">
-                <button type="button" disabled={changing === user.uid} onClick={() => void changeRole(user)}
+              <div className="flex flex-wrap justify-end gap-2 border-t border-slate-800 pt-2">
+                {changing === user.uid && <span className="self-center text-xs text-slate-400">در حال ذخیره…</span>}
+                {user.role !== 'admin' && (
+                  <button type="button" disabled={changing === user.uid} onClick={() => void changeRole(user, user.role === 'partner' ? 'customer' : 'partner')}
+                    className={`min-h-10 rounded-xl border px-3 text-xs font-bold disabled:opacity-50 ${user.role === 'partner' ? 'border-rose-700 text-rose-300' : 'border-sky-500/60 text-sky-300'}`}>
+                    {user.role === 'partner' ? 'برداشتن دسترسی همکار' : 'دادن دسترسی همکار'}
+                  </button>
+                )}
+                <button type="button" disabled={changing === user.uid} onClick={() => void changeRole(user, user.role === 'admin' ? 'customer' : 'admin')}
                   className={`min-h-10 rounded-xl border px-3 text-xs font-bold disabled:opacity-50 ${user.role === 'admin' ? 'border-rose-700 text-rose-300' : 'border-[#D4AF37]/60 text-[#E6CA65]'}`}>
-                  {changing === user.uid ? 'در حال ذخیره…' : user.role === 'admin' ? 'برداشتن دسترسی مدیر' : 'دادن دسترسی مدیر'}
+                  {user.role === 'admin' ? 'برداشتن دسترسی مدیر' : 'دادن دسترسی مدیر'}
                 </button>
               </div>
             )}

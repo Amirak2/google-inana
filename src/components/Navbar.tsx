@@ -39,7 +39,7 @@ export const Navbar: React.FC = () => {
     settings,
   } = useGoldStore();
 
-  const { currentUser, userProfile, isAdmin, openAuthModal, logout } = useAuth();
+  const { currentUser, userProfile, isAdmin, isPartner, openAuthModal, logout } = useAuth();
   const { feed, openNotifications } = useNotifications();
 
   const [isScrolled, setIsScrolled] = useState(false);
@@ -127,6 +127,19 @@ export const Navbar: React.FC = () => {
           </div>
 
           <div className="hidden lg:flex items-center gap-2 xl:gap-3 text-slate-300 text-xs flex-shrink-0">
+            {/* Bulk-buyer calculator - only partners and admins */}
+            {(isPartner || isAdmin) && (
+              <button
+                onClick={() => handleNavClick('partner')}
+                className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full transition-all text-[10px] sm:text-[11px] whitespace-nowrap border border-[#D4AF37]/50 font-bold ${
+                  activeTab === 'partner' ? 'bg-[#D4AF37] text-slate-950 shadow-md' : 'bg-[#13254A] hover:bg-[#1A3264] text-[#F5E8C7]'
+                }`}
+              >
+                <Calculator className="w-3 h-3 flex-shrink-0" />
+                <span>ماشین حساب همکاران</span>
+              </button>
+            )}
+
             {/* Admin Dashboard Button - ONLY visible to verified admins */}
             {isAdmin && (
               <button
@@ -411,6 +424,16 @@ export const Navbar: React.FC = () => {
                 </a>
               );
             })}
+
+            {(isPartner || isAdmin) && (
+              <button
+                onClick={() => handleNavClick('partner')}
+                className="flex items-center gap-3 px-4 py-3 rounded-xl text-right font-bold text-base bg-[#132342] text-[#F5E8C7] border border-[#D4AF37]/40 mt-2"
+              >
+                <Calculator className="w-5 h-5 text-[#D4AF37]" />
+                <span>ماشین حساب همکاران</span>
+              </button>
+            )}
 
             {isAdmin && (
               <button
