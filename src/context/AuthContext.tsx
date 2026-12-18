@@ -13,6 +13,8 @@ interface AuthContextType {
   currentUser: AuthUser | null;
   userProfile: UserProfile | null;
   isAdmin: boolean;
+  /** Partner role: may open the bulk-buyer calculator. Administrators may open it too. */
+  isPartner: boolean;
   loading: boolean;
   isAuthModalOpen: boolean;
   authModalMode: 'login' | 'profile';
@@ -214,6 +216,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         currentUser,
         userProfile,
         isAdmin,
+        isPartner: userProfile?.role === 'partner',
         loading,
         isAuthModalOpen,
         authModalMode,

@@ -21,15 +21,16 @@ import { AuthModal } from './components/AuthModal';
 // Admin and accounting code is large and only needed by administrators.
 const AdminDashboard = lazy(() => import('./components/AdminDashboard').then(module => ({ default: module.AdminDashboard })));
 import { FavoritesView } from './components/FavoritesView';
+const PartnerCalculator = lazy(() => import('./components/PartnerCalculator').then(module => ({ default: module.PartnerCalculator })));
 import { DynamicBackgroundMotion } from './components/DynamicBackgroundMotion';
 import { PAGE_PATHS, productPath } from './utils/siteRoutes';
 
 const MainLayout: React.FC = () => {
   const { activeTab, setActiveTab, quickViewProduct, setQuickViewProduct } = useGoldStore();
-  const { isAdmin, loading: authLoading } = useAuth();
+  const { isAdmin, isPartner, currentUser, openAuthModal, loading: authLoading } = useAuth();
 
   useEffect(() => {
-    const titles: Record<string, string> = { home: 'اینانا گلد', shop: 'ویترین زیورآلات', 'gold-price': 'نرخ طلا', collections: 'کالکشن‌ها', favorites: 'علاقه‌مندی‌ها', about: 'درباره اینانا', contact: 'تماس با اینانا', admin: 'مدیریت' };
+    const titles: Record<string, string> = { home: 'اینانا گلد', shop: 'ویترین زیورآلات', 'gold-price': 'نرخ طلا', collections: 'کالکشن‌ها', favorites: 'علاقه‌مندی‌ها', about: 'درباره اینانا', contact: 'تماس با اینانا', admin: 'مدیریت', partner: 'ماشین حساب همکاران' };
     const title = `${quickViewProduct?.title || titles[activeTab] || 'اینانا گلد'} | INANA GOLD`;
     const descriptions: Record<string, string> = {
       home: 'خرید آنلاین زیورآلات و طلای ۱۸ عیار از INANA GOLD با محاسبه لحظه‌ای قیمت طلا و طراحی مدرن و اصیل ایرانی.',
@@ -124,6 +125,26 @@ const MainLayout: React.FC = () => {
             <DynamicBackgroundMotion variant="contact-aurora" />
             <div className="relative z-10">
               <ContactSection />
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'partner' && (
+          <div className="relative pt-24 min-h-[90vh]">
+            <div className="relative z-10">
+              {authLoading ? (
+                <p role="status" className="py-24 text-center text-sm text-slate-400">در حال بررسی دسترسی…</p>
+              ) : isPartner || isAdmin ? (
+                <Suspense fallback={<div className="py-24 text-center text-sm text-slate-400">در حال بارگذاری ماشین حساب...</div>}>
+                  <PartnerCalculator />
+                </Suspense>
+              ) : (
+                <div dir="rtl" className="max-w-lg mx-auto my-16 rounded-3xl border border-[#D4AF37]/30 bg-[#0B1424] p-6 text-center space-y-4">
+                  <h1 className="text-xl font-bold text-[#F5E8C7]">ماشین حساب همکاران</h1>
+                  <p className="text-sm text-slate-300">{currentUser ? 'این بخش فقط برای همکاران اینانا است. برای گرفتن دسترسی با مدیریت تماس بگیرید.' : 'این بخش فقط برای همکاران اینانا است. اگر همکار هستید، وارد حساب کاربری خود شوید.'}</p>
+                  {!currentUser && <button type="button" onClick={() => openAuthModal('login')} className="min-h-11 rounded-xl bg-[#D4AF37] px-5 text-sm font-bold text-slate-950">ورود به حساب</button>}
+                </div>
+              )}
             </div>
           </div>
         )}

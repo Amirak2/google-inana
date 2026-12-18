@@ -7,7 +7,7 @@ export interface SiteRoute extends CatalogFilters {
 
 export const PAGE_PATHS: Record<string, string> = {
   home: '/', shop: '/shop', 'gold-price': '/gold-price', collections: '/collections',
-  favorites: '/favorites', about: '/about', contact: '/contact', admin: '/admin',
+  favorites: '/favorites', about: '/about', contact: '/contact', admin: '/admin', partner: '/partner',
 };
 
 export function productPath(id: string): string {

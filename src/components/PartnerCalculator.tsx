@@ -1,0 +1,213 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Calculator, Printer, Trash2, X } from 'lucide-react';
+import { getAuthHeaders } from '../utils/authHelper';
+import { readApiResponse } from '../utils/apiResponse';
+import { formatToman, toPersianDigits } from '../utils/persianFormatter';
+import { useAuth } from '../context/AuthContext';
+
+type RateKind = 'z24' | 'z18' | 'zs' | 't24' | 'ts';
+interface Bar { name: string; weight: number; percent: number }
+interface Group { id: string; title: string; rate: RateKind; items: Bar[] }
+interface RateInfo { label: string; short: string; help: string; min: number; max: number }
+interface Quote {
+  sitePrice: number; customerPrice: number; saving: number; discount: number;
+  internal?: { partnerPrice: number; gap: number; share: number };
+}
+interface Line { group: string; name: string; weight: number; rate: number; rateName: string; quote: Quote; qty: number }
+
+// Persian and Arabic digits and separators are accepted; the value is kept as a whole number of toman.
+const latin = (text: string) => text.replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const toNumber = (text: string) => Number(latin(text).replace(/[^0-9]/g, '')) || 0;
+const grouped = (text: string) => { const n = toNumber(text); return n ? n.toLocaleString('en-US') : ''; };
+const percent = (value: number) => `${toPersianDigits((value * 100).toFixed(2))}٪`;
+const weightText = (w: number) => toPersianDigits(String(w));
+const toman = (n: number) => formatToman(n, false);
+
+const inputClass = 'w-full min-h-12 bg-[#060B14] border border-slate-700 focus:border-[#D4AF37] rounded-xl px-3 text-base text-white outline-none';
+
+/** Bulk-buyer calculator for partners. The server computes every price; this page only shows the result. */
+export const PartnerCalculator: React.FC = () => {
+  const { isAdmin } = useAuth();
+  const [groups, setGroups] = useState<Group[] | null>(null);
+  const [rates, setRates] = useState<Record<RateKind, RateInfo> | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [groupIndex, setGroupIndex] = useState(0);
+  const [itemIndex, setItemIndex] = useState(0);
+  const [rateText, setRateText] = useState<Partial<Record<RateKind, string>>>({});
+  const [priceText, setPriceText] = useState('');
+  const [qtyText, setQtyText] = useState('1');
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoteError, setQuoteError] = useState('');
+  const [lines, setLines] = useState<Line[]>([]);
+  const request = useRef(0);
+
+  useEffect(() => {
+    fetch('/api/partner/bars', { headers: getAuthHeaders(), credentials: 'same-origin', cache: 'no-store' })
+      .then(response => readApiResponse<{ groups: Group[]; rates: Record<RateKind, RateInfo> }>(response, 'دریافت فهرست شمش‌ها انجام نشد.'))
+      .then(data => { setGroups(data.groups); setRates(data.rates); })
+      .catch(error => setLoadError(error instanceof Error ? error.message : 'ارتباط با سرور برقرار نشد.'));
+  }, []);
+
+  const group = groups?.[groupIndex];
+  const bar = group?.items[itemIndex];
+  const info = group && rates ? rates[group.rate] : undefined;
+  const rate = group ? toNumber(rateText[group.rate] || '') : 0;
+  const sitePrice = toNumber(priceText);
+  const rateOk = !!info && rate >= info.min && rate <= info.max;
+
+  // Ask the server for the price a moment after typing stops.
+  useEffect(() => {
+    setQuote(null); setQuoteError('');
+    if (!group || !bar || !rateOk || !sitePrice) return;
+    const id = ++request.current;
+    const timer = window.setTimeout(async () => {
+      try {
+        const query = new URLSearchParams({ group: group.id, item: String(itemIndex), rate: String(rate), sitePrice: String(sitePrice) });
+        const response = await fetch(`/api/partner/quote?${query}`, { headers: getAuthHeaders(), credentials: 'same-origin', cache: 'no-store' });
+        const data = await readApiResponse<Quote>(response, 'محاسبه انجام نشد.');
+        if (id === request.current) setQuote(data);
+      } catch (error) {
+        if (id === request.current) setQuoteError(error instanceof Error ? error.message : 'ارتباط با سرور برقرار نشد.');
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [group?.id, itemIndex, rate, sitePrice, rateOk]);
+
+  const totals = useMemo(() => lines.reduce((sum, line) => ({
+    site: sum.site + line.quote.sitePrice * line.qty,
+    customer: sum.customer + line.quote.customerPrice * line.qty,
+    share: sum.share + (line.quote.internal?.share || 0) * line.qty,
+    partner: sum.partner + (line.quote.internal?.partnerPrice || 0) * line.qty,
+  }), { site: 0, customer: 0, share: 0, partner: 0 }), [lines]);
+
+  const addLine = () => {
+    if (!group || !bar || !quote || !info) return;
+    const qty = Math.max(1, Math.floor(toNumber(qtyText) || 1));
+    setLines(list => [...list, { group: group.title, name: bar.name, weight: bar.weight, rate, rateName: info.short, quote, qty }]);
+    setPriceText(''); setQtyText('1');
+  };
+
+  if (loadError) return <p role="alert" className="max-w-3xl mx-auto rounded-2xl border border-rose-500/40 bg-rose-950/40 p-6 text-center text-sm text-rose-200">{loadError}</p>;
+  if (!groups || !rates || !group || !bar || !info) return <p role="status" className="py-24 text-center text-sm text-slate-400">در حال بارگذاری ماشین حساب…</p>;
+
+  const stat = (label: string, value: string, tone = 'text-white') => (
+    <div className="rounded-2xl border border-slate-800 bg-[#0A1120] p-3">
+      <span className="block text-xs text-slate-400">{label}</span>
+      <strong className={`block mt-1 text-lg ${tone}`}>{value}</strong>
+    </div>
+  );
+  const date = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' }).format(new Date());
+
+  return (
+    <section dir="rtl" className="max-w-5xl mx-auto px-3.5 sm:px-6 pb-16 space-y-5 text-slate-200">
+      <header className="text-center space-y-2 print:hidden">
+        <h1 className="flex items-center justify-center gap-2 text-2xl sm:text-3xl font-bold text-[#F5E8C7]"><Calculator className="w-7 h-7 text-[#D4AF37]" />ماشین حساب خرید عمده شمش</h1>
+        <p className="text-sm text-slate-400">شمش را انتخاب کنید، نرخ روز و قیمت امروز سایت را وارد کنید و قیمت ویژه‌ی خودتان را ببینید.</p>
+      </header>
+
+      <div className="rounded-3xl border border-[#D4AF37]/30 bg-[#0B1424]/90 p-4 sm:p-6 space-y-4 print:hidden">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-xs text-slate-400">دسته
+            <select className={`${inputClass} mt-1`} value={groupIndex} onChange={event => { setGroupIndex(Number(event.target.value)); setItemIndex(0); }}>
+              {groups.map((item, index) => <option key={item.id} value={index}>{item.title}</option>)}
+            </select>
+          </label>
+          <label className="block text-xs text-slate-400">شمش
+            <select className={`${inputClass} mt-1`} value={itemIndex} onChange={event => setItemIndex(Number(event.target.value))}>
+              {group.items.map((item, index) => <option key={index} value={index}>{`${item.name} — ${weightText(item.weight)} گرم`}</option>)}
+            </select>
+          </label>
+          <label className="block text-xs text-slate-400">{info.label}
+            <input className={`${inputClass} mt-1 font-bold`} dir="ltr" inputMode="numeric" value={rateText[group.rate] || ''}
+              onChange={event => setRateText(map => ({ ...map, [group.rate]: grouped(event.target.value) }))} />
+            <span className={`block mt-1 min-h-4 ${rate && !rateOk ? 'text-rose-300' : 'text-slate-500'}`}>
+              {!rate ? info.help : rateOk ? `${toman(rate)} تومان` : 'این عدد درست به نظر نمی‌رسد؛ واحد (تومان) را دوباره چک کنید.'}
+            </span>
+          </label>
+          <label className="block text-xs text-slate-400">قیمت امروز همین شمش در سایت (تومان)
+            <input className={`${inputClass} mt-1 font-bold`} dir="ltr" inputMode="numeric" placeholder="35,148,000" value={priceText}
+              onChange={event => setPriceText(grouped(event.target.value))} />
+            <span className="block mt-1 min-h-4 text-slate-500">{sitePrice ? `${toman(sitePrice)} تومان` : ''}</span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          {stat('درصد همکاری', `${weightText(bar.percent)}٪`)}
+          {stat('تخفیف شما', quote ? percent(quote.discount) : '—', 'text-[#C9B8FF]')}
+          {stat('قیمت برای شما (تومان)', quote ? toman(quote.customerPrice) : '—', 'text-[#F5E8C7]')}
+          {stat('صرفه‌جویی شما (تومان)', quote ? toman(quote.saving) : '—', 'text-emerald-300')}
+        </div>
+
+        {isAdmin && quote?.internal && (
+          <div className="grid grid-cols-3 gap-2 rounded-2xl border border-amber-500/30 bg-amber-950/20 p-3 text-xs" aria-label="فقط برای مدیر">
+            <span className="col-span-3 text-amber-300 font-bold">فقط برای مدیر (همکار این بخش را نمی‌بیند)</span>
+            <span>قیمت همکار: <strong className="text-white">{toman(quote.internal.partnerPrice)}</strong></span>
+            <span>کل اختلاف: <strong className="text-white">{toman(quote.internal.gap)}</strong></span>
+            <span>سهم اینانا و رابط، هر کدام: <strong className="text-white">{toman(quote.internal.share)}</strong></span>
+          </div>
+        )}
+        {quoteError && <p role="alert" className="text-sm text-rose-300">{quoteError}</p>}
+
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="block text-xs text-slate-400 w-28">تعداد
+            <input className={`${inputClass} mt-1`} dir="ltr" inputMode="numeric" value={qtyText} onChange={event => setQtyText(latin(event.target.value).replace(/[^0-9]/g, ''))} />
+          </label>
+          <button type="button" disabled={!quote} onClick={addLine}
+            className="min-h-12 rounded-xl bg-[#D4AF37] px-5 text-sm font-bold text-slate-950 disabled:opacity-40">افزودن به فهرست خرید</button>
+        </div>
+      </div>
+
+      <div className="rounded-3xl border border-slate-800 bg-[#0B1424]/90 p-4 sm:p-6 space-y-3">
+        <h2 className="font-bold text-[#F5E8C7]">فهرست خرید {lines.length > 0 && <span className="text-xs font-normal text-slate-400">— {date}</span>}</h2>
+        {!lines.length && <p className="py-6 text-center text-sm text-slate-400">هنوز شمشی اضافه نشده است.</p>}
+        {lines.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead className="text-xs text-slate-400">
+                <tr className="border-b border-slate-800">
+                  <th className="p-2 text-right font-normal">شمش</th><th className="p-2 text-right font-normal">نرخ روز</th>
+                  <th className="p-2 text-right font-normal">قیمت سایت</th><th className="p-2 text-right font-normal">تعداد</th>
+                  <th className="p-2 text-right font-normal">تخفیف</th><th className="p-2 text-right font-normal">قیمت برای شما</th>
+                  {isAdmin && <th className="p-2 text-right font-normal text-amber-300">سهم هر نفر</th>}
+                  <th className="p-2 print:hidden" />
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((line, index) => (
+                  <tr key={index} className="border-b border-slate-800/70">
+                    <td className="p-2">{line.name} — {weightText(line.weight)} گرم<span className="block text-xs text-slate-500">{line.group}</span></td>
+                    <td className="p-2 whitespace-nowrap">{toman(line.rate)}<span className="block text-xs text-slate-500">تومان / {line.rateName}</span></td>
+                    <td className="p-2 whitespace-nowrap">{toman(line.quote.sitePrice)}</td>
+                    <td className="p-2">{toPersianDigits(line.qty)}</td>
+                    <td className="p-2">{percent(line.quote.discount)}</td>
+                    <td className="p-2 whitespace-nowrap font-bold text-[#F5E8C7]">{toman(line.quote.customerPrice * line.qty)}</td>
+                    {isAdmin && <td className="p-2 whitespace-nowrap text-amber-200">{toman((line.quote.internal?.share || 0) * line.qty)}</td>}
+                    <td className="p-2 print:hidden"><button type="button" aria-label="حذف" onClick={() => setLines(list => list.filter((_, i) => i !== index))} className="p-2 text-rose-300"><X className="w-4 h-4" /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="font-bold">
+                  <td className="p-2">جمع کل</td><td /><td className="p-2 whitespace-nowrap">{toman(totals.site)}</td><td /><td />
+                  <td className="p-2 whitespace-nowrap text-[#F5E8C7]">{toman(totals.customer)}</td>
+                  {isAdmin && <td className="p-2 whitespace-nowrap text-amber-200">{toman(totals.share)}</td>}
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+            <p className="mt-2 text-sm text-emerald-300">صرفه‌جویی کل شما: {toman(totals.site - totals.customer)} تومان</p>
+            {isAdmin && <p className="mt-1 text-xs text-amber-200">فقط برای مدیر — پرداخت به همکار: {toman(totals.partner)} · سهم اینانا: {toman(totals.share)} · سهم رابط: {toman(totals.share)}</p>}
+          </div>
+        )}
+        {lines.length > 0 && (
+          <div className="flex flex-wrap gap-2 print:hidden">
+            <button type="button" onClick={() => window.print()} className="min-h-11 inline-flex items-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold"><Printer className="w-4 h-4" />چاپ / ذخیره PDF</button>
+            <button type="button" onClick={() => setLines([])} className="min-h-11 inline-flex items-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-rose-300"><Trash2 className="w-4 h-4" />پاک کردن فهرست</button>
+          </div>
+        )}
+      </div>
+
+      <p className="text-center text-xs text-slate-500">* ۱۰٪ مالیات روی اجرت اضافه شده و در قیمت‌ها از قبل محاسبه شده است. قیمت نهایی به هزار تومان بالا گرد می‌شود.</p>
+    </section>
+  );
+};

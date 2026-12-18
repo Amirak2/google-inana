@@ -34,6 +34,7 @@ const PAGES: Record<string, { title: string; description: string; noindex?: bool
   contact: { title: `تماس با اینانا | ${BRAND}`, description: 'تماس با اینانا در گالری اینانا گلد، زیورآلات طلای ۱۸ عیار و مروارید.' },
   favorites: { title: `علاقه‌مندی‌ها | ${BRAND}`, description: HOME_DESCRIPTION, noindex: true },
   admin: { title: `مدیریت | ${BRAND}`, description: HOME_DESCRIPTION, noindex: true },
+  partner: { title: `ماشین حساب همکاران | ${BRAND}`, description: HOME_DESCRIPTION, noindex: true },
 };
 const DEFAULT_IMAGE = `${SITE_ORIGIN}/logo.jpg`;
 
@@ -107,7 +108,7 @@ export function renderPage(template: string, meta: PageMeta): string {
 }
 
 export function robotsTxt(): string {
-  return ['User-agent: *', 'Allow: /', 'Disallow: /admin', 'Disallow: /favorites', 'Disallow: /api/', '', `Sitemap: ${SITE_ORIGIN}/sitemap.xml`, ''].join('\n');
+  return ['User-agent: *', 'Allow: /', 'Disallow: /admin', 'Disallow: /partner', 'Disallow: /favorites', 'Disallow: /api/', '', `Sitemap: ${SITE_ORIGIN}/sitemap.xml`, ''].join('\n');
 }
 
 export function sitemapXml(products: CatalogProduct[]): string {
