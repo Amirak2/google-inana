@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import type { Store } from './storage';
 import { UserProfile, UserRole } from '../src/types';
 import { sendSmsIr, smsIrEnabled } from './smsIr';
+import { fullNameError, tidyNamePart } from '../src/utils/personName';
 
 export interface StoredUser {
   uid: string;
@@ -595,7 +596,8 @@ async function sendSmsOtpCode(mobile: string, clientIp?: string): Promise<{
 function verifySmsOtpAndAuthenticate(
   mobile: string,
   code: string,
-  displayName?: string
+  displayName?: string,
+  options?: { requireFullName?: boolean }
 ): { user: UserProfile; token: string; isNewUser: boolean } {
   const cleanMobile = normalizeIranianMobile(mobile);
   const cleanCode = (code || '').trim().replace(/\D/g, '');
@@ -633,6 +635,13 @@ function verifySmsOtpAndAuthenticate(
 
   const existingUser = findSmsLoginUser(cleanMobile);
 
+  // A new account must come with a first and last name. Checked before the code is
+  // used up, so the customer can fix the name and send the same code again.
+  if (!existingUser && options?.requireFullName) {
+    const nameProblem = fullNameError(displayName);
+    if (nameProblem) throw new Error(nameProblem);
+  }
+
   // OTP is correct! Clear it from cache
   otpCache.delete(cleanMobile);
 
@@ -650,7 +659,7 @@ function verifySmsOtpAndAuthenticate(
     user = {
       uid: isMasterAdmin ? 'ina_admin_master' : `ina_usr_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
       email: isMasterAdmin ? PRIMARY_ADMIN_EMAIL : defaultEmail,
-      displayName: displayName?.trim() || `کاربر ${cleanMobile.slice(-4)}`,
+      displayName: tidyNamePart(displayName) || `کاربر ${cleanMobile.slice(-4)}`,
       phoneNumber: cleanMobile,
       phoneVerified: true,
       role: isMasterAdmin ? 'admin' : 'customer',

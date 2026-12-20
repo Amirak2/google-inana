@@ -19,6 +19,7 @@ import { useNotifications } from '../context/NotificationsContext';
 import { Order } from '../types';
 import { formatToman, toPersianDigits } from '../utils/persianFormatter';
 import { getAuthHeaders } from '../utils/authHelper';
+import { fullNameError, joinFullName, namePartError } from '../utils/personName';
 
 export const AuthModal: React.FC = () => {
   const { feed: notificationFeed, openNotifications } = useNotifications();
@@ -43,7 +44,8 @@ export const AuthModal: React.FC = () => {
   const [otpStep, setOtpStep] = useState<'phone' | 'code'>('phone');
   const [mobileNumber, setMobileNumber] = useState('');
   const [otpCode, setOtpCode] = useState('');
-  const [otpDisplayName, setOtpDisplayName] = useState('');
+  const [otpFirstName, setOtpFirstName] = useState('');
+  const [otpLastName, setOtpLastName] = useState('');
   const [isOtpNewUser, setIsOtpNewUser] = useState(false);
   const [otpCountdown, setOtpCountdown] = useState(0);
 
@@ -179,10 +181,18 @@ export const AuthModal: React.FC = () => {
       return;
     }
 
+    if (isOtpNewUser) {
+      const nameProblem = namePartError(otpFirstName, 'نام') || namePartError(otpLastName, 'نام خانوادگی');
+      if (nameProblem) {
+        setErrorMsg(nameProblem);
+        return;
+      }
+    }
+
     setSubmitting(true);
     setErrorMsg(null);
     try {
-      const result = await verifySmsOtp(cleanPhone, cleanCode, otpDisplayName);
+      const result = await verifySmsOtp(cleanPhone, cleanCode, isOtpNewUser ? joinFullName(otpFirstName, otpLastName) : '');
       setSuccessMsg(
         result.isNewUser
           ? 'خوش آمدید! حساب کاربری شما با موفقیت فعال شد.'
@@ -239,6 +249,12 @@ export const AuthModal: React.FC = () => {
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nameProblem = fullNameError(displayName);
+    if (nameProblem) {
+      setErrorMsg(nameProblem);
+      setSuccessMsg(null);
+      return;
+    }
     setSubmitting(true);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -378,6 +394,47 @@ export const AuthModal: React.FC = () => {
                     </button>
                   </div>
 
+                  {isOtpNewUser && (
+                    <fieldset className="animate-in fade-in duration-200 space-y-2">
+                      <legend className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-1.5">
+                        <UserIcon className="w-4 h-4 text-[#D4AF37]" />
+                        ثبت‌نام: نام و نام خانوادگی خود را بنویسید
+                      </legend>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label htmlFor="signup-first-name" className="block text-[11px] text-slate-400 mb-1">نام</label>
+                          <input
+                            id="signup-first-name"
+                            type="text"
+                            autoComplete="given-name"
+                            autoFocus
+                            required
+                            maxLength={40}
+                            value={otpFirstName}
+                            onChange={(e) => setOtpFirstName(e.target.value)}
+                            className="w-full bg-[#0A1120] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#D4AF37] focus:outline-none"
+                            placeholder="مثلاً پرنیان"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="signup-last-name" className="block text-[11px] text-slate-400 mb-1">نام خانوادگی</label>
+                          <input
+                            id="signup-last-name"
+                            type="text"
+                            autoComplete="family-name"
+                            required
+                            maxLength={40}
+                            value={otpLastName}
+                            onChange={(e) => setOtpLastName(e.target.value)}
+                            className="w-full bg-[#0A1120] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#D4AF37] focus:outline-none"
+                            placeholder="مثلاً رضایی"
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">برای صدور فاکتور و ارسال سفارش لازم است.</p>
+                    </fieldset>
+                  )}
+
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                       کد تایید پیامک‌شده
@@ -389,7 +446,7 @@ export const AuthModal: React.FC = () => {
                         dir="ltr"
                         inputMode="numeric"
                         autoComplete="one-time-code"
-                        autoFocus
+                        autoFocus={!isOtpNewUser}
                         required
                         maxLength={5}
                         value={otpCode}
@@ -400,23 +457,6 @@ export const AuthModal: React.FC = () => {
                     </div>
                   </div>
 
-                  {isOtpNewUser && (
-                    <div className="animate-in fade-in duration-200">
-                      <label className="block text-xs font-semibold text-slate-300 mb-1">
-                        نام و نام خانوادگی (اختیاری جهت صدور فاکتور رسمی)
-                      </label>
-                      <div className="relative flex items-center">
-                        <UserIcon className="w-4 h-4 text-slate-400 absolute right-3 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={otpDisplayName}
-                          onChange={(e) => setOtpDisplayName(e.target.value)}
-                          className="w-full bg-[#0A1120] border border-slate-700 rounded-xl pr-9 pl-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#D4AF37] focus:outline-none"
-                          placeholder="مثال: پرنیان رضایی"
-                        />
-                      </div>
-                    </div>
-                  )}
 
                   <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
                     {otpCountdown > 0 ? (
@@ -506,6 +546,8 @@ export const AuthModal: React.FC = () => {
                   <UserIcon className="w-4 h-4 text-slate-400 absolute right-3 pointer-events-none" />
                   <input
                     type="text"
+                    required
+                    maxLength={80}
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     className="w-full bg-[#0A1120] border border-slate-700 rounded-xl pr-9 pl-3 py-2.5 text-xs text-white placeholder-slate-500 focus:border-[#D4AF37] focus:outline-none"

@@ -13,7 +13,7 @@ async function request(path, method = 'GET', body) {
 const products = await request('/api/products'); assert.equal(products.status, 200);
 const mobile = '09120000812';
 store.set('otp', mobile, { code: '12345', attempts: 0, expiresAt: Date.now() + 180000 });
-const login = await request('/api/auth/otp/verify', 'POST', { mobile, code: '12345' });
+const login = await request('/api/auth/otp/verify', 'POST', { mobile, code: '12345', displayName: 'مشتری تست' });
 assert.equal(login.status, 200); assert.ok(cookie);
 // A fresh app authenticates and updates the profile using only the server cookie.
 assert.equal((await request('/api/auth/me')).body.user.uid, login.body.user.uid);
