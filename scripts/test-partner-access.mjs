@@ -26,7 +26,7 @@ assert.equal((await request(quotePath, partner.token)).status, 403);
 
 // A customer cannot give itself the role, and a non-master account cannot grant it.
 assert.equal((await request(`/api/admin/users/${partner.user.uid}/role`, partner.token, 'PUT', { role: 'partner' })).status, 403);
-assert.equal((await request('/api/auth/profile', partner.token, 'PUT', { displayName: 'P', role: 'partner' })).status, 200);
+assert.equal((await request('/api/auth/profile', partner.token, 'PUT', { displayName: 'همکار آزمایشی', role: 'partner' })).status, 200);
 assert.equal(auth.findUserByMobile('09120000901').role, 'customer');
 assert.throws(() => auth.setUserRole(manager.user.uid, partner.user.uid, 'partner'), /حساب اصلی مدیر/);
 

@@ -19,7 +19,7 @@ async function request(path, method = 'GET', body, token = buyer.token) {
   return app.fetch(new Request(`http://localhost${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
 }
 assert.equal((await request('/api/admin/logs')).status, 403);
-assert.equal((await request('/api/auth/profile', 'PUT', { displayName: 'Customer', role: 'admin' })).status, 200);
+assert.equal((await request('/api/auth/profile', 'PUT', { displayName: 'Test Customer', role: 'admin' })).status, 200);
 assert.equal((await request('/api/auth/me')).status, 200);
 assert.equal(auth.findUserByMobile(mobile).role, 'customer');
 assert.equal((await request('/api/auth/profile', 'PUT', { phoneNumber: '09128481806' })).status, 400);

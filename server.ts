@@ -20,6 +20,7 @@ import { calculateProductPrice, DEFAULT_SETTINGS, isTokenikoMarkupPercent } from
 import { productGoldSale } from './src/utils/accounting';
 import { formatJalaliDateTime } from './src/utils/persianFormatter';
 import { createAuthStore } from './server/authStore';
+import { fullNameError, tidyNamePart } from './src/utils/personName';
 import {
   validateString,
   validatePositiveNumber,
@@ -2463,7 +2464,7 @@ app.post('/api/auth/otp/verify', (req: Request, res: Response) => {
       return;
     }
 
-    const result = verifySmsOtpAndAuthenticate(phoneVal.phone, String(code).trim(), displayName);
+    const result = verifySmsOtpAndAuthenticate(phoneVal.phone, String(code).trim(), displayName, { requireFullName: true });
     setAuthCookie(res, result.token);
     logger.security(
       'AUTH',
@@ -2555,7 +2556,15 @@ app.put('/api/auth/profile', requireAuth, (req: AuthenticatedRequest, res: Respo
       return;
     }
 
-    const updated = updateUser(req.user!.uid, { displayName, address });
+    if (displayName !== undefined) {
+      const nameProblem = fullNameError(displayName);
+      if (nameProblem) {
+        res.status(400).json({ error: nameProblem });
+        return;
+      }
+    }
+
+    const updated = updateUser(req.user!.uid, { displayName: displayName === undefined ? undefined : tidyNamePart(displayName), address });
     res.json({ success: true, user: updated });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || 'خطا در بروزرسانی اطلاعات' });
