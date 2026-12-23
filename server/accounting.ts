@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { Store } from './storage';
 import type { Order, Product } from '../src/types';
 import { isApprovedOrderStatus, normalizeOrderStatus } from '../src/utils/orderWorkflow';
-import type { AccountingSale, AccountingLine, AccountingSettings, AccountingData, PurchaseLot, MoneyEntry, ReturnEntry, CostParts, AccountingAudit, GoldPurchase, GoldSaleTerms, InvoiceTax } from '../src/types/accounting';
+import type { AccountingSale, AccountingLine, AccountingSettings, AccountingData, PurchaseLot, MoneyEntry, ReturnEntry, CostParts, AccountingAudit, GoldPurchase, GoldSaleTerms, InvoiceTax, ProductPurchaseCost, ProductPurchaseCostState, ProductPurchaseCostResult } from '../src/types/accounting';
 import { emptyCosts, costSum, lineCost, saleTotals, returnedQuantity, returnedCostLayers, accountingDate, accountingDay, normalizeAccountingDay, roundGrams, goldPurchaseCost, lineGoldCost, saleGoldTotals, goldReturnMovement, returnedGoldLayers, productGoldSale, invoiceTaxAmount, returnTaxAmount, returnMoneyLines } from '../src/utils/accounting';
 
 import { DEFAULT_SETTINGS } from '../src/utils/pricingEngine';
@@ -251,9 +251,7 @@ export function createAccounting(store: Store) {
       if (grams && (!productGoldSale(product, DEFAULT_SETTINGS))) fail('ثبت طلایی فقط برای محصول با قیمت‌گذاری وزنی طلاست.');
       const componentCosts = grams ? goldCashCosts(body.costs) : costs(body.costs);
       if (body.kind === 'opening') {
-        const held = list<Order>('orders').filter(order => order.status !== 'تکمیل شده' && !['لغو شده', 'رد شده'].includes(order.status) && !order.inventoryReleased)
-          .reduce((sum, order) => sum + order.items.filter(item => item.productId === product.id).reduce((n, item) => n + item.quantity, 0), 0);
-        const available = (product.stock || 0) + held;
+        const available = (product.stock || 0) + heldQuantity(product.id);
         const known = list<PurchaseLot>('accountingPurchases').filter(lot => lot.productId === product.id).reduce((sum, lot) => sum + lot.remaining, 0);
         if (count + known > available) fail('تعداد موجودی اولیه بیش از موجودی ثبت‌شدهٔ کالا است. برای خرید جدید، نوع «خرید جدید» را انتخاب کنید.', 409);
       } else {
@@ -477,6 +475,72 @@ export function createAccounting(store: Store) {
     return result;
   }
 
+  /** Pieces of a product sitting in active (not completed, cancelled or released) orders. */
+  function heldQuantity(productId: string): number {
+    return list<Order>('orders').filter(order => order.status !== 'تکمیل شده' && !['لغو شده', 'رد شده'].includes(order.status) && !order.inventoryReleased)
+      .reduce((sum, order) => sum + order.items.filter(item => item.productId === productId).reduce((n, item) => n + item.quantity, 0), 0);
+  }
+
+  function productPurchaseLots(productId: string) {
+    return list<PurchaseLot>('accountingPurchases').filter(lot => lot.productId === productId);
+  }
+
+  /** What the product form shows: the price last typed there (or the newest purchase), and how much stock it covers. */
+  function productPurchaseCost(product: Product): ProductPurchaseCostState {
+    const gold = !!productGoldSale(product, DEFAULT_SETTINGS);
+    const lots = productPurchaseLots(product.id);
+    const covered = lots.reduce((sum, lot) => sum + lot.remaining, 0);
+    const newest = [...lots].sort((a, b) => Number(b.source === 'product-form') - Number(a.source === 'product-form') || b.createdAt.localeCompare(a.createdAt))[0];
+    const locked = lots.filter(lot => lot.source === 'product-form' && lot.remaining !== lot.quantity).length;
+    return { gold, covered, available: (product.stock || 0) + heldQuantity(product.id), locked,
+      ...(newest ? { makingPercent: newest.goldPurchase?.makingPercent, cashCost: costSum(newest.costs) } : {}) };
+  }
+
+  /**
+   * Saves the purchase cost typed in the product form as opening stock in the books.
+   * Unsold product-form lots are corrected to the new price; stock no lot covers yet gets a new opening lot.
+   * Lots already used by a sale keep their price, so past profit never changes.
+   */
+  function setProductPurchaseCost(product: Product, input: ProductPurchaseCost, actor: string): ProductPurchaseCostResult {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) fail('قیمت خرید نامعتبر است.');
+    const gold = !!productGoldSale(product, DEFAULT_SETTINGS);
+    let grams: GoldPurchase | undefined;
+    if (gold) {
+      if (input.makingPercent === undefined) fail('درصد اجرت خرید طلا را وارد کنید.');
+      grams = goldPurchase({ weight: product.weight, makingPercent: input.makingPercent });
+    } else if (input.makingPercent !== undefined) fail('اجرت خرید فقط برای محصول طلایی با قیمت وزنی است.');
+    const cash = money(input.cashCost, gold ? 'هزینهٔ تومانی (مروارید و غیره)' : 'قیمت خرید', gold);
+    if (!gold && cash <= 0) fail('قیمت خرید هر عدد را به تومان وارد کنید.');
+    const part: keyof CostParts = product.pricingMode === 'tokeniko' || (gold && !product.pearlPrice) ? 'other' : 'pearl';
+    const nextCosts = { ...emptyCosts(), [part]: cash };
+    const now = new Date().toISOString();
+    const result: ProductPurchaseCostResult = { status: 'unchanged', added: 0, updated: 0, locked: 0 };
+
+    for (const lot of productPurchaseLots(product.id).filter(lot => lot.source === 'product-form')) {
+      if (lot.remaining !== lot.quantity) { result.locked++; continue; }
+      if (JSON.stringify(lot.costs) === JSON.stringify(nextCosts) && JSON.stringify(lot.goldPurchase) === JSON.stringify(grams)) continue;
+      const next: PurchaseLot = { ...lot, costs: nextCosts, title: product.title };
+      if (grams) next.goldPurchase = grams; else delete next.goldPurchase;
+      store.set('accountingPurchases', lot.id, next);
+      audit('اصلاح قیمت خرید از فرم محصول', actor, lot.id, { before: lot, after: next });
+      result.updated++;
+    }
+
+    const covered = productPurchaseLots(product.id).reduce((sum, lot) => sum + lot.remaining, 0);
+    const missing = (product.stock || 0) + heldQuantity(product.id) - covered;
+    if (missing > 0) {
+      const lot: PurchaseLot = { id: crypto.randomUUID(), productId: product.id, title: product.title,
+        quantity: missing, remaining: missing, costs: nextCosts, ...(grams ? { goldPurchase: grams } : {}), kind: 'opening',
+        supplier: 'ثبت از فرم محصول', reference: '', occurredAt: accountingDate(), createdAt: now, actor, source: 'product-form' };
+      store.set('accountingPurchases', lot.id, lot);
+      audit('ثبت موجودی اولیه از فرم محصول', actor, lot.id, lot);
+      result.added = missing;
+    }
+    result.status = result.added ? 'created' : result.updated ? 'updated' : covered === 0 ? 'no-stock' : 'unchanged';
+    if (result.added || result.updated) touch();
+    return result;
+  }
+
   function snapshot(from = '', to = '', channel = ''): AccountingData {
     try {
       if (from) { from = normalizeAccountingDay(from); accountingDate(from); }
@@ -601,6 +665,6 @@ export function createAccounting(store: Store) {
           - returns.filter(entry => entry.items.length && inRange(entry.occurredAt) && sales.find(sale => sale.id === entry.saleId)?.channel === 'site').reduce((sum, entry) => sum + entry.items.reduce((n, item) => n + item.quantity, 0), 0),
         cashMovement, channels: channelSummary, daily: [...daily.values()].sort((a, b) => b.day.localeCompare(a.day)), products: [...byProduct.values()] } };
   }
-  return { syncOrder, syncSiteOrders, assertStatusChange, settleStatusChange, mutate, snapshot };
+  return { syncOrder, syncSiteOrders, assertStatusChange, settleStatusChange, mutate, snapshot, productPurchaseCost, setProductPurchaseCost };
 }
 
