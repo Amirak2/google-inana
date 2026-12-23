@@ -15,10 +15,13 @@ for (const product of [gold, pearlGold, pearl, empty]) store.set('products', pro
 const lots = id => acc.snapshot().purchases.filter(lot => lot.productId === id);
 
 // Which boxes each kind of product shows.
-assert.deepEqual(purchaseCostKind(gold), { gold: true, cash: false, pearl: false });
-assert.deepEqual(purchaseCostKind(pearlGold), { gold: true, cash: true, pearl: true }, 'Pearl and gold: making % and a pearl price together');
-assert.deepEqual(purchaseCostKind(pearl), { gold: false, cash: true, pearl: true });
-assert.deepEqual(purchaseCostKind({ pricingMode: 'tokeniko', weight: 1 }), { gold: false, cash: true, pearl: false });
+assert.deepEqual(purchaseCostKind(gold), { gold: true, cash: true, pearl: true, needsCash: false }, 'Gold always shows the pearl box too; pure gold may leave it empty');
+assert.deepEqual(purchaseCostKind(pearlGold), { gold: true, cash: true, pearl: true, needsCash: true }, 'Pearl and gold: making % and a pearl price together');
+assert.deepEqual(purchaseCostKind({ ...pearlGold, pearlPrice: 0 }), { gold: true, cash: true, pearl: true, needsCash: false }, 'A new pearl-and-gold product shows the pearl box before its pearl price is typed');
+assert.deepEqual(purchaseCostKind(pearl), { gold: false, cash: true, pearl: true, needsCash: true });
+assert.deepEqual(purchaseCostKind({ pricingMode: 'tokeniko', weight: 1 }), { gold: false, cash: true, pearl: false, needsCash: true });
+assert.deepEqual(purchaseCostPayload({ makingPercent: '8', cashCost: '' }, purchaseCostKind(gold)), { makingPercent: 8 }, 'Pure gold: making % alone');
+assert.deepEqual(purchaseCostPayload({ makingPercent: '8', cashCost: '700000' }, purchaseCostKind({ ...pearlGold, pearlPrice: 0 })), { makingPercent: 8, cashCost: 700000 });
 
 // The form turns typed text (Persian digits too) into numbers, or null when left empty.
 assert.equal(purchaseCostPayload({ makingPercent: '', cashCost: '' }, purchaseCostKind(pearlGold)), null);

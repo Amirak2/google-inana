@@ -7,11 +7,16 @@ import { formatToman, toPersianDigits } from '../utils/persianFormatter';
 export type PurchaseCostDraft = { makingPercent: string; cashCost: string };
 export const emptyPurchaseCostDraft = (): PurchaseCostDraft => ({ makingPercent: '', cashCost: '' });
 
-/** Which boxes a product needs: gold making % for weight-priced gold, a Toman total for pearls, bars and anything not gold. */
+/**
+ * Which boxes a product needs. Weight-priced gold always gets the making % and a pearl price box
+ * (pearl and gold need both; pure gold leaves the pearl box empty). Pearls, bars and other
+ * non-gold products get one Toman price.
+ */
 export function purchaseCostKind(product: { pricingMode?: string; weight?: number; pearlPrice?: number }) {
   const gold = product.pricingMode !== 'fixed' && product.pricingMode !== 'tokeniko' && Number(product.weight) > 0;
   const pearl = product.pricingMode === 'fixed' || Number(product.pearlPrice) > 0;
-  return { gold, cash: !gold || pearl, pearl };
+  // needsCash: the Toman box must be filled (non-gold, or gold with a pearl price on the product).
+  return { gold, cash: true, pearl: gold || pearl, needsCash: !gold || pearl };
 }
 
 export function draftFromState(state: ProductPurchaseCostState | null): PurchaseCostDraft {
@@ -39,7 +44,7 @@ export function purchaseCostPayload(draft: PurchaseCostDraft, kind: ReturnType<t
     if (!Number.isFinite(value) || value < 0 || value > 100) throw new Error('درصد اجرت خرید طلا باید عددی بین ۰ تا ۱۰۰ باشد.');
     payload.makingPercent = value;
   }
-  if (kind.cash) {
+  if (kind.cash && (wantsCash || kind.needsCash)) {
     if (!wantsCash) throw new Error(kind.pearl ? 'قیمت خرید مروارید را هم بنویسید.' : 'قیمت خرید را به تومان بنویسید.');
     const value = Number(cash);
     if (!Number.isSafeInteger(value) || value < 0 || (!kind.gold && value === 0)) throw new Error('قیمت خرید باید مبلغی درست به تومان باشد.');
@@ -79,6 +84,7 @@ export const ProductPurchaseCostFields: React.FC<{
         <label htmlFor="purchase-cash-cost" className="block text-sky-300 font-bold mb-1">
           {kind.pearl ? 'قیمت خرید مروارید هر عدد (تومان)' : 'قیمت خرید هر عدد (تومان)'}
         </label>
+        {kind.gold && !kind.needsCash && <p className="mb-1 text-[11px] text-slate-400">برای طلای خالص خالی بگذارید.</p>}
         <input id="purchase-cash-cost" type="text" inputMode="numeric" dir="ltr" placeholder="مثلاً ۱۲۰۰۰۰۰"
           value={value.cashCost} onChange={event => onChange({ ...value, cashCost: event.target.value })} className={inputClass} />
       </div>}
