@@ -8,7 +8,13 @@ export type PurchaseLot = {
   id: string; productId: string; title: string; quantity: number; remaining: number;
   costs: CostParts; goldPurchase?: GoldPurchase; kind: 'opening' | 'purchase'; supplier: string; reference: string;
   occurredAt: string; createdAt: string; actor: string;
+  /** Written from the product form («قیمت خرید» in product management), not from the accounting screen. */
+  source?: 'product-form';
 };
+/** Purchase cost typed in the product form: gold making % (weight comes from the product) and/or one Toman total. */
+export type ProductPurchaseCost = { makingPercent?: number; cashCost?: number };
+export type ProductPurchaseCostState = ProductPurchaseCost & { gold: boolean; covered: number; available: number; locked: number };
+export type ProductPurchaseCostResult = { status: 'created' | 'updated' | 'unchanged' | 'no-stock'; added: number; updated: number; locked: number };
 export type CostAllocation = { lotId: string; quantity: number; unitCost: number; unitGoldCost?: number; unitGoldWeight?: number; unitGoldMakingPercent?: number };
 export type AccountingLine = {
   key: string; productId: string; title: string; quantity: number; weight: number;

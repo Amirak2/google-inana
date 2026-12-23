@@ -56,8 +56,8 @@ interface GoldStoreContextType extends CatalogFilters {
   refreshProducts: () => Promise<void>;
   updateSettings: (newSettings: Partial<PricingSettings>) => Promise<void>;
   updateStoreSettings: (newSettings: Partial<PricingSettings>) => Promise<void>;
-  addProduct: (product: Product) => Promise<void>;
-  updateProduct: (id: string, updates: ProductUpdates) => Promise<void>;
+  addProduct: (product: Product) => Promise<Product>;
+  updateProduct: (id: string, updates: ProductUpdates) => Promise<Product>;
   updateSingleProductPricing: (
     productId: string,
     makingChargePercent: number | null,
@@ -393,6 +393,7 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
     const savedProduct = await readApiResponse<Product>(res, 'ذخیره محصول در سرور انجام نشد.');
     setProducts((prev) => [savedProduct, ...prev.filter((p) => p.id !== savedProduct.id)]);
+    return savedProduct;
   };
 
   const updateProduct = async (id: string, updates: ProductUpdates) => {
@@ -403,6 +404,7 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
     const savedProduct = await readApiResponse<Product>(res, 'ویرایش محصول در سرور انجام نشد.');
     setProducts((prev) => prev.map((p) => (p.id === id ? savedProduct : p)));
+    return savedProduct;
   };
 
   const updateSingleProductPricing = async (

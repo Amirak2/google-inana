@@ -64,6 +64,8 @@ import { SystemLogsViewer } from './SystemLogsViewer';
 import { AdminCollections } from './AdminCollections';
 import { AdminAppearance } from './AdminAppearance';
 import { TokenikoBarPicker } from './TokenikoBarPicker';
+import { ProductPurchaseCostFields, draftFromState, emptyPurchaseCostDraft, purchaseCostKind, purchaseCostPayload, purchaseCostResultText, type PurchaseCostDraft } from './ProductPurchaseCostFields';
+import type { ProductPurchaseCostResult, ProductPurchaseCostState } from '../types/accounting';
 import type { CollectionInfo } from '../types';
 import { getAuthHeaders } from '../utils/authHelper';
 
@@ -203,6 +205,20 @@ export const AdminDashboard: React.FC = () => {
   const productBaseline = useRef<Product | null>(null);
   const [savingProductForm, setSavingProductForm] = useState(false);
   const [productFormError, setProductFormError] = useState<string | null>(null);
+  const [productFormNotice, setProductFormNotice] = useState<string | null>(null);
+  const [purchaseCostDraft, setPurchaseCostDraft] = useState<PurchaseCostDraft>(emptyPurchaseCostDraft);
+  const [purchaseCostState, setPurchaseCostState] = useState<ProductPurchaseCostState | null>(null);
+  const purchaseCostRequest = useRef(0);
+  const loadPurchaseCost = (productId: string | null) => {
+    const request = ++purchaseCostRequest.current;
+    setPurchaseCostState(null);
+    setPurchaseCostDraft(emptyPurchaseCostDraft());
+    if (!productId) return;
+    fetch(`/api/admin/products/${encodeURIComponent(productId)}/purchase-cost`, { headers: { ...getAuthHeaders() } })
+      .then(response => readApiResponse<ProductPurchaseCostState>(response, 'قیمت خرید خوانده نشد.'))
+      .then(state => { if (request === purchaseCostRequest.current) { setPurchaseCostState(state); setPurchaseCostDraft(draftFromState(state)); } })
+      .catch(() => {});
+  };
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [productForm, setProductForm] = useState<Partial<Product>>({
     pricingMode: 'gold',
@@ -294,6 +310,7 @@ export const AdminDashboard: React.FC = () => {
   const handleSaveProductFull = async (e: React.FormEvent) => {
     e.preventDefault();
     setProductFormError(null);
+    setProductFormNotice(null);
     const isFixedPrice = productForm.pricingMode === 'fixed';
     const isTokeniko = productForm.pricingMode === 'tokeniko';
     if (isTokeniko && (!productForm.tokenikoId || !productForm.images?.length)) {
@@ -313,13 +330,19 @@ export const AdminDashboard: React.FC = () => {
       return;
     }
 
+    let purchasePayload: ReturnType<typeof purchaseCostPayload>;
+    try { purchasePayload = purchaseCostPayload(purchaseCostDraft, purchaseCostKind(productForm)); }
+    catch (error) { setProductFormError(error instanceof Error ? error.message : 'قیمت خرید درست نیست.'); return; }
+
     if (savingProductForm) return;
     setSavingProductForm(true);
     try {
+    let savedProductId: string | undefined;
     if (isEditingProduct && productForm.id) {
       if (!productBaseline.current) throw new Error('فرم ویرایش را دوباره باز کنید.');
       const updates = changedProductFields(productBaseline.current, { ...productForm, features: cleanFeatures(productForm.features) });
       if (Object.keys(updates).length) await updateProduct(productForm.id, updates);
+      savedProductId = productForm.id;
     } else {
       const newProd: Product = {
         id: `prod-${Date.now()}`,
@@ -359,7 +382,21 @@ export const AdminDashboard: React.FC = () => {
         isFeatured: productForm.isFeatured ?? true,
         createdAt: new Date().toISOString(),
       };
-      await addProduct(newProd);
+      savedProductId = (await addProduct(newProd)).id;
+    }
+
+    // The purchase cost goes to the books only, after the product itself is safely saved.
+    let purchaseNotice: string | null = null;
+    if (purchasePayload && savedProductId) {
+      try {
+        const response = await fetch(`/api/admin/products/${encodeURIComponent(savedProductId)}/purchase-cost`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(purchasePayload),
+        });
+        const { result } = await readApiResponse<{ result: ProductPurchaseCostResult }>(response, 'ثبت قیمت خرید در حسابداری انجام نشد.');
+        purchaseNotice = purchaseCostResultText(result);
+      } catch (error) {
+        setProductFormError(`محصول ذخیره شد، ولی قیمت خرید در حسابداری ثبت نشد: ${error instanceof Error ? error.message : 'خطای نامشخص'}`);
+      }
     }
 
     // Reset Form
@@ -383,6 +420,8 @@ export const AdminDashboard: React.FC = () => {
       letter: '',
     });
     productBaseline.current = null;
+    loadPurchaseCost(null);
+    setProductFormNotice(`محصول ذخیره شد.${purchaseNotice ? ` ${purchaseNotice}` : ''}`);
     } catch (error) {
       setProductFormError(error instanceof Error ? error.message : 'ذخیره محصول انجام نشد.');
     } finally { setSavingProductForm(false); }
@@ -397,6 +436,8 @@ export const AdminDashboard: React.FC = () => {
     productBaseline.current = draft;
     setProductForm(draft);
     setProductFormError(null);
+    setProductFormNotice(null);
+    loadPurchaseCost(prod.id);
     setIsEditingProduct(true);
     setActiveAdminTab('products');
     window.scrollTo({ top: 200, behavior: 'smooth' });
@@ -406,6 +447,8 @@ export const AdminDashboard: React.FC = () => {
     productBaseline.current = null;
     setIsEditingProduct(false);
     setProductFormError(null);
+    setProductFormNotice(null);
+    loadPurchaseCost(null);
     setProductForm({
       pricingMode: 'tokeniko', collection: collection.name, title: '', category: 'شمش طلا',
       weight: 0, stock: 1, discountPercent: 0, images: [], tokenikoMarkupPercent: DEFAULT_TOKENIKO_MARKUP_PERCENT,
@@ -1285,6 +1328,8 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                   <button
                     onClick={() => {
                       setIsEditingProduct(false);
+                      loadPurchaseCost(null);
+                      setProductFormNotice(null);
                       setProductForm({
                         pricingMode: 'gold',
                         title: '',
@@ -1308,6 +1353,11 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                   <div role="alert" className="p-3 bg-rose-500/15 border border-rose-500/40 rounded-xl flex items-center gap-2 text-rose-300 text-xs">
                     <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
                     <span>{productFormError}</span>
+                  </div>
+                )}
+                {productFormNotice && (
+                  <div role="status" className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3 text-xs leading-6 text-emerald-200">
+                    {productFormNotice}
                   </div>
                 )}
                 <div>
@@ -1524,6 +1574,8 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                     />
                   </div>
                 </div>
+
+                <ProductPurchaseCostFields kind={purchaseCostKind(productForm)} value={purchaseCostDraft} state={purchaseCostState} onChange={setPurchaseCostDraft} />
 
                 <AdminProductGallery images={productForm.images || []} onChange={images => setProductForm(previous => ({ ...previous, images }))} />
 

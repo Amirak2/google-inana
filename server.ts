@@ -1396,6 +1396,25 @@ app.patch('/api/admin/products/:id/pricing', requireAdminAuth, (req: Authenticat
   });
 });
 
+// Purchase cost typed in the product form. Kept only in the books, never on the public product.
+app.get('/api/admin/products/:id/purchase-cost', requireAdminAuth, (req: AuthenticatedRequest, res: Response) => {
+  const product = store.get<Product>('products', req.params.id);
+  if (!product) { res.status(404).json({ error: 'محصول یافت نشد' }); return; }
+  res.json(accounting.productPurchaseCost(product));
+});
+app.put('/api/admin/products/:id/purchase-cost', requireAdminAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const result = await runDbTransaction(() => {
+      const product = store.get<Product>('products', req.params.id);
+      if (!product) throw Object.assign(new Error('محصول یافت نشد'), { statusCode: 404 });
+      return accounting.setProductPurchaseCost(product, req.body, req.user!.uid);
+    });
+    res.json({ success: true, result });
+  } catch (error: any) {
+    res.status(error.statusCode || 500).json({ error: error.statusCode ? error.message : 'ثبت قیمت خرید در حسابداری انجام نشد.' });
+  }
+});
+
 app.delete('/api/admin/products/:id', requireAdminAuth, (req: AuthenticatedRequest, res: Response) => {
   const index = productsList.findIndex((p) => p.id === req.params.id);
   if (index === -1) {
