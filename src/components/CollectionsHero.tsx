@@ -27,10 +27,11 @@ function CollectionCard({ collection, index, cover, tall, onOpen }: {
               className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-[1200ms] ease-out group-hover:scale-105" />
           : <span className="absolute inset-0 flex items-center justify-center font-serif-brand text-4xl tracking-[0.2em] text-[#D4AF37]" dir="ltr">INANA</span>}
       </span>
-      <span className="mt-3 block px-1 text-center">
+      {/* A fixed-height caption, so every photo above it ends on the same line. */}
+      <span className="mt-3 block h-[4.25rem] shrink-0 overflow-hidden px-1 text-center">
         <span dir="ltr" className="block truncate font-serif-brand text-[10px] uppercase tracking-[0.25em] text-[#D4AF37]">{collection.name}</span>
-        <span className={`mt-0.5 block truncate font-extrabold text-white ${tall ? 'text-lg sm:text-xl' : 'text-base'}`}>{collection.titleFa}</span>
-        {collection.subtitleFa && <span className="mt-0.5 block truncate text-xs text-slate-400">{collection.subtitleFa}</span>}
+        <span className={`mt-0.5 block truncate font-extrabold leading-7 text-white ${tall ? 'text-lg sm:text-xl' : 'text-base'}`}>{collection.titleFa}</span>
+        {collection.subtitleFa && <span className="mt-0.5 block truncate text-xs leading-4 text-slate-400">{collection.subtitleFa}</span>}
       </span>
     </button>
   );

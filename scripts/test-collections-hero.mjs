@@ -9,6 +9,7 @@ const hero = await readFile(new URL('../src/components/CollectionsHero.tsx', imp
 assert.ok(hero.includes('گالری اینانا برای زنان توانا') && hero.includes('مشاهده مجموعه‌ها'), 'The brand line and the collections button stay');
 assert.ok(hero.includes('snap-x snap-mandatory') && hero.includes('lg:grid'), 'Phones swipe, wide screens show a gallery wall');
 assert.ok(!/absolute inset-0 bg-gradient/.test(hero), 'Nothing is laid over the collection photos');
+assert.ok(/mt-3 block h-\[4\.25rem\] shrink-0 overflow-hidden/.test(hero), 'Every card caption has the same fixed height, so the photos end on one line');
 
 const letters = { name: 'INANA LETTERS', coverImage: 'https://images.unsplash.com/x' };
 assert.equal(collectionCover(letters, [{ collection: 'INANA LETTERS', letter: 'N', images: ['/products/letters/n.webp'] }]), '/products/letters/n.webp');
