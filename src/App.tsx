@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationsProvider } from './context/NotificationsContext';
 import { NotificationCenter } from './components/NotificationCenter';
 import { GoldStoreProvider, useGoldStore } from './context/GoldStoreContext';
+import { Snowfall } from './components/ChristmasDecor';
 import { Navbar } from './components/Navbar';
 // The earlier opener lives in ./components/HeroSection; import it here instead to restore it.
 import { CollectionsHero } from './components/CollectionsHero';
@@ -26,7 +27,7 @@ import { DynamicBackgroundMotion } from './components/DynamicBackgroundMotion';
 import { PAGE_PATHS, productPath } from './utils/siteRoutes';
 
 const MainLayout: React.FC = () => {
-  const { activeTab, setActiveTab, quickViewProduct, setQuickViewProduct } = useGoldStore();
+  const { activeTab, setActiveTab, quickViewProduct, setQuickViewProduct, settings } = useGoldStore();
   const { isAdmin, isPartner, currentUser, openAuthModal, loading: authLoading } = useAuth();
 
   useEffect(() => {
@@ -60,6 +61,7 @@ const MainLayout: React.FC = () => {
     <div className="min-h-screen bg-[#060B15] text-slate-100 flex flex-col font-sans selection:bg-[#D4AF37] selection:text-slate-950 w-full max-w-full overflow-x-clip relative">
       {/* Top Navbar */}
       <Navbar />
+      {settings.seasonalTheme === 'christmas' && activeTab !== 'admin' && <Snowfall />}
       {/* Main Content Router based on activeTab */}
       <main className="flex-1 relative w-full max-w-full overflow-x-clip">
         {activeTab === 'home' && (

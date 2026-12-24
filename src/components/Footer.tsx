@@ -10,9 +10,10 @@ import {
   ArrowUp,
 } from 'lucide-react';
 import { CATEGORIES_LIST } from '../data/seedData';
+import { SnowyFooterEdge } from './ChristmasDecor';
 
 export const Footer: React.FC = () => {
-  const { setActiveTab, openCatalog } = useGoldStore();
+  const { setActiveTab, openCatalog, settings } = useGoldStore();
   const { isAdmin } = useAuth();
 
   const scrollToTop = () => {
@@ -31,6 +32,7 @@ export const Footer: React.FC = () => {
 
   return (
     <footer id="main-footer" className="bg-[#040810] border-t border-[#D4AF37]/30 pt-12 sm:pt-16 pb-24 md:pb-12 text-slate-300 text-xs w-full max-w-full overflow-hidden relative">
+      {settings.seasonalTheme === 'christmas' && <SnowyFooterEdge />}
       {/* Top subtle highlight */}
       <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-[#D4AF37]/40 to-transparent pointer-events-none" />
 

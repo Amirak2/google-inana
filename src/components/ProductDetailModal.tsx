@@ -11,6 +11,7 @@ import {
 import { Product } from '../types';
 import { descriptionText } from '../utils/descriptionText';
 import { useGoldStore } from '../context/GoldStoreContext';
+import { CardHolly } from './ChristmasDecor';
 import { formatToman, formatWeight, toPersianDigits } from '../utils/persianFormatter';
 import { calculateProductPrice, priceBeforeDiscount, productPriceReady } from '../utils/pricingEngine';
 import { productPath } from '../utils/siteRoutes';
@@ -88,6 +89,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
         className="relative w-full max-w-4xl bg-[#060B15] border border-[#D4AF37]/40 rounded-2xl sm:rounded-3xl overflow-hidden shadow-[0_20px_70px_rgba(0,0,0,0.9)] my-auto text-slate-100 max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] flex flex-col min-w-0"
         onClick={(e) => e.stopPropagation()}
       >
+        {settings.seasonalTheme === 'christmas' && <CardHolly className="left-1/2 top-0.5 h-7 w-9 -translate-x-1/2" />}
         {/* Top Header Bar */}
         <div className="flex shrink-0 items-center justify-between gap-2 p-3 sm:p-5 border-b border-[#D4AF37]/25 bg-[#0A1224]">
           <div className="flex min-w-0 flex-wrap items-center gap-2">

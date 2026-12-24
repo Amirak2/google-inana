@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { InanaLogo } from './InanaLogo';
 import { YaldaGarland } from './YaldaDecor';
+import { ChristmasGarland } from './ChristmasDecor';
 import { useGoldStore } from '../context/GoldStoreContext';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationsContext';
@@ -467,6 +468,7 @@ export const Navbar: React.FC = () => {
         </div>
       )}
       {settings.seasonalTheme === 'yalda' && <YaldaGarland />}
+      {settings.seasonalTheme === 'christmas' && <ChristmasGarland />}
     </header>
   );
 };

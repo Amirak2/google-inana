@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Heart, Eye, ShoppingBag } from 'lucide-react';
 import { Product } from '../types';
 import { useGoldStore } from '../context/GoldStoreContext';
+import { CardHolly } from './ChristmasDecor';
 import { formatToman, formatWeight, toPersianDigits } from '../utils/persianFormatter';
 import { calculateProductPrice, priceBeforeDiscount, productPriceReady } from '../utils/pricingEngine';
 import { productPath } from '../utils/siteRoutes';
@@ -59,6 +60,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView }
       transition={{ type: 'spring', stiffness: 340, damping: 24 }}
       className="group relative flex h-full flex-col luxury-glass-card rounded-2xl overflow-hidden cursor-pointer transition-colors duration-500 hover:border-[#D4AF37]/50 border border-[#D4AF37]/15 hover:shadow-[0_24px_50px_-12px_rgba(2,6,23,0.9),0_0_35px_rgba(212,175,55,0.2)] w-full min-w-0"
     >
+      {settings.seasonalTheme === 'christmas' && <CardHolly className="left-1.5 top-1.5 h-7 w-9 sm:h-8 sm:w-11" />}
       {/* Luxury Golden Crest Top Border Accent on Hover */}
       <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent opacity-0 group-hover:opacity-100 transition-all duration-700 transform scale-x-0 group-hover:scale-x-100 z-30 pointer-events-none" />
 
