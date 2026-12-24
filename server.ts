@@ -15,7 +15,7 @@ import { createNotifications } from './server/notifications';
 import crypto from 'crypto';
 
 import { RETIRED_COLLECTION_NAMES, INITIAL_COLLECTIONS, INITIAL_PRODUCTS, PEARL_PRODUCTS, PEARL_GOLD_PRODUCTS, LETTER_PRODUCTS, SEA_PRODUCTS, UNCOLLECTED_GOLD_PRODUCTS, GUIDING_STAR_PRODUCT_ID, GUIDING_STAR_PHOTOS } from './src/data/seedData';
-import { GoldHistoryPoint, GoldPriceData, Order, OtherMarketsData, PricingSettings, Product, SystemLogModule } from './src/types';
+import { GoldHistoryPoint, GoldPriceData, Order, OtherMarketsData, PricingSettings, Product, SystemLogModule, SEASONAL_THEMES } from './src/types';
 import { calculateProductPrice, DEFAULT_SETTINGS, isTokenikoMarkupPercent } from './src/utils/pricingEngine';
 import { productGoldSale } from './src/utils/accounting';
 import { formatJalaliDateTime } from './src/utils/persianFormatter';
@@ -1496,7 +1496,7 @@ app.put('/api/admin/settings', requireAdminAuth, (req: AuthenticatedRequest, res
     bankCardHolder: req.body.bankCardHolder !== undefined ? String(req.body.bankCardHolder).trim().slice(0, 100) : pricingSettings.bankCardHolder,
     bankName: req.body.bankName !== undefined ? String(req.body.bankName).trim().slice(0, 50) : pricingSettings.bankName,
     bankSheba: req.body.bankSheba !== undefined ? String(req.body.bankSheba).trim().slice(0, 40) : pricingSettings.bankSheba,
-    seasonalTheme: req.body.seasonalTheme !== undefined ? (req.body.seasonalTheme === 'yalda' ? 'yalda' : null) : pricingSettings.seasonalTheme ?? null,
+    seasonalTheme: req.body.seasonalTheme !== undefined ? ((SEASONAL_THEMES as readonly string[]).includes(req.body.seasonalTheme) ? req.body.seasonalTheme : null) : pricingSettings.seasonalTheme ?? null,
   };
   saveSettingsToDb(pricingSettings);
   logger.security('ADMIN', `ویرایش تنظیمات مالی و فرمول طلا توسط مدیر`, {

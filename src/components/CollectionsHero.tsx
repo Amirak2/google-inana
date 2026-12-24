@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { YaldaGreeting, YaldaHeroDecor } from './YaldaDecor';
+import { CardHolly, ChristmasGreeting, ChristmasHeroDecor } from './ChristmasDecor';
 import { useGoldStore } from '../context/GoldStoreContext';
 import type { CollectionInfo } from '../types';
 import { collectionCover } from '../utils/collectionCover';
@@ -15,8 +16,8 @@ const Ornament = ({ className = '' }: { className?: string }) => (
   </span>
 );
 
-function CollectionCard({ collection, index, cover, tall, onOpen }: {
-  collection: CollectionInfo; index: number; cover?: string; tall?: boolean; onOpen: () => void;
+function CollectionCard({ collection, index, cover, tall, christmas, onOpen }: {
+  collection: CollectionInfo; index: number; cover?: string; tall?: boolean; christmas?: boolean; onOpen: () => void;
 }) {
   return (
     <button type="button" onClick={onOpen} aria-label={`مشاهدهٔ ${collection.titleFa}`}
@@ -26,6 +27,7 @@ function CollectionCard({ collection, index, cover, tall, onOpen }: {
           ? <img src={sizedImage(cover, tall ? 960 : 640)} alt="" loading={index < 2 ? 'eager' : 'lazy'} decoding="async" draggable={false} referrerPolicy="no-referrer"
               className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-[1200ms] ease-out group-hover:scale-105" />
           : <span className="absolute inset-0 flex items-center justify-center font-serif-brand text-4xl tracking-[0.2em] text-[#D4AF37]" dir="ltr">INANA</span>}
+        {christmas && <CardHolly className="left-2 top-2 h-8 w-11" />}
       </span>
       {/* A fixed-height caption, so every photo above it ends on the same line. */}
       <span className="mt-3 block h-[4.25rem] shrink-0 overflow-hidden px-1 text-center">
@@ -44,6 +46,7 @@ function CollectionCard({ collection, index, cover, tall, onOpen }: {
 export const CollectionsHero: React.FC = () => {
   const { collections, products, openCatalog, setActiveTab, settings } = useGoldStore();
   const yalda = settings.seasonalTheme === 'yalda';
+  const christmas = settings.seasonalTheme === 'christmas';
   const open = (name: string) => { openCatalog({ selectedCollection: name }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const go = (tab: 'collections' | 'shop') => { setActiveTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const wall = collections.slice(0, 5);
@@ -56,6 +59,7 @@ export const CollectionsHero: React.FC = () => {
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 inana-pattern-bg opacity-60 [mask-image:linear-gradient(to_bottom,black,transparent_75%)]" />
       <div aria-hidden="true" className="pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(212,175,55,0.18),transparent)]" />
       {yalda && <YaldaHeroDecor />}
+      {christmas && <ChristmasHeroDecor />}
 
       <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-5 sm:gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
         {/* Brand */}
@@ -63,6 +67,7 @@ export const CollectionsHero: React.FC = () => {
           <img src="/inana-logo-gold.png" alt="لوگوی اینانا گلد" width={88} height={88} draggable={false}
             className="hidden object-contain sm:block sm:h-20 sm:w-20" />
           {yalda && <YaldaGreeting />}
+          {christmas && <ChristmasGreeting />}
           <h1 id="inana-hero-title" dir="ltr" className="sm:mt-4 whitespace-nowrap font-serif-brand text-[clamp(26px,7vw,52px)] lg:text-[34px] xl:text-[40px] font-bold uppercase leading-none tracking-[0.22em] lg:tracking-[0.18em] -mr-[0.22em] lg:-mr-[0.18em] gold-gradient-text">
             INANA GOLD
           </h1>
@@ -95,7 +100,7 @@ export const CollectionsHero: React.FC = () => {
               ? [0, 1].map(key => <li key={key} className="w-[62%] shrink-0 sm:w-[46%]"><span className="block aspect-square animate-pulse rounded-[28px] bg-[#0B152B]" /></li>)
               : collections.map((collection, index) => (
                 <li key={collection.id} className="w-[62%] shrink-0 snap-start sm:w-[46%]">
-                  <CollectionCard collection={collection} index={index} cover={collectionCover(collection, products)} onOpen={() => open(collection.name)} />
+                  <CollectionCard collection={collection} index={index} cover={collectionCover(collection, products)} christmas={christmas} onOpen={() => open(collection.name)} />
                 </li>
               ))}
           </ul>
@@ -104,7 +109,7 @@ export const CollectionsHero: React.FC = () => {
           <ul aria-label="کالکشن‌ها" className={`hidden h-[600px] gap-5 lg:grid ${wall.length >= 4 ? 'grid-cols-3 grid-rows-2' : wall.length === 3 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2 grid-rows-1'}`}>
             {(loading ? [] : wall).map((collection, index) => (
               <li key={collection.id} className={`min-h-0 ${index === 0 && wall.length >= 3 ? 'row-span-2' : ''} ${wall.length === 4 && index === 1 ? 'col-span-2' : ''}`}>
-                <CollectionCard collection={collection} index={index} tall={index === 0} cover={collectionCover(collection, products)} onOpen={() => open(collection.name)} />
+                <CollectionCard collection={collection} index={index} tall={index === 0} cover={collectionCover(collection, products)} christmas={christmas} onOpen={() => open(collection.name)} />
               </li>
             ))}
           </ul>

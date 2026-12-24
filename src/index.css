@@ -256,3 +256,18 @@
     transform: none !important;
   }
 }
+
+/* Christmas theme: falling snow, twinkling lights, gently swinging baubles. */
+@keyframes inana-snow-fall {
+  0% { transform: translate3d(0, -2rem, 0) rotate(0deg); }
+  100% { transform: translate3d(var(--drift, 0px), 110vh, 0) rotate(240deg); }
+}
+.inana-snowflake { animation-name: inana-snow-fall; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
+@keyframes inana-xmas-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.inana-xmas-lights { animation: inana-xmas-twinkle 2.4s ease-in-out infinite; }
+@keyframes inana-xmas-swing { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+.inana-xmas-swing { transform-origin: top center; animation: inana-xmas-swing 4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .inana-snowfall { display: none; }
+  .inana-xmas-lights, .inana-xmas-swing { animation: none; }
+}

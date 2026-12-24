@@ -1,3 +1,6 @@
+export const SEASONAL_THEMES = ['yalda', 'christmas'] as const;
+export type SeasonalTheme = typeof SEASONAL_THEMES[number];
+
 export interface OtherMarketsData {
   gold24k?: number;      // Toman per gram of 24K gold
   mesghal?: number;      // Toman per mesghal (4.608g)
@@ -38,8 +41,8 @@ export interface PricingSettings {
   bankCardHolder?: string; // e.g. "امیر بی‌اشد (گالری طلا و جواهر اینانا)"
   bankName?: string;       // e.g. "بانک ملی ایران"
   bankSheba?: string;      // e.g. "IR-120170000000108876543210"
-  /** A seasonal look the admin can switch on and off (e.g. Shab-e Yalda); null or absent means none. */
-  seasonalTheme?: 'yalda' | null;
+  /** A seasonal look the admin can switch on and off (Shab-e Yalda, Christmas); null or absent means none. Only one at a time. */
+  seasonalTheme?: SeasonalTheme | null;
 }
 
 export interface Product {
