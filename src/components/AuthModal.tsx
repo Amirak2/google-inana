@@ -289,13 +289,11 @@ export const AuthModal: React.FC = () => {
               <h2 className="text-base font-bold text-white">
                 {mode === 'profile' ? 'حساب کاربری اینانا' : 'ورود با شماره موبایل'}
               </h2>
-              <span className="text-[11px] text-[#E6CA65]">
-                {mode === 'profile'
-                  ? isAdmin
-                    ? 'سطح دسترسی: مدیر سیستم'
-                    : 'مشتری وفادار گالری طلا'
-                  : 'رمز یکبار مصرف پیامکی'}
-              </span>
+              {mode === 'profile' && (
+                <span className="text-[11px] text-[#E6CA65]">
+                  {isAdmin ? 'سطح دسترسی: مدیر سیستم' : 'مشتری وفادار گالری طلا'}
+                </span>
+              )}
             </div>
           </div>
           <button
@@ -374,26 +372,6 @@ export const AuthModal: React.FC = () => {
                 </form>
               ) : (
                 <form onSubmit={handleVerifyOtp} className="space-y-4">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                    <div className="text-xs text-slate-300">
-                      <span>ارسال به شماره: </span>
-                      <span className="font-mono font-bold text-white dir-ltr inline-block mr-1">
-                        {toPersianDigits(mobileNumber)}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOtpStep('phone');
-                        setErrorMsg(null);
-                        setOtpCode('');
-                      }}
-                      className="text-[11px] text-[#D4AF37] hover:underline"
-                    >
-                      ویرایش شماره
-                    </button>
-                  </div>
-
                   {isOtpNewUser && (
                     <fieldset className="animate-in fade-in duration-200 space-y-2">
                       <legend className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-1.5">
@@ -474,6 +452,17 @@ export const AuthModal: React.FC = () => {
                         <span>ارسال مجدد کد پیامکی</span>
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOtpStep('phone');
+                        setErrorMsg(null);
+                        setOtpCode('');
+                      }}
+                      className="-my-2 py-2 text-xs text-[#D4AF37] hover:underline font-semibold"
+                    >
+                      ویرایش شماره
+                    </button>
                   </div>
 
                   <button
