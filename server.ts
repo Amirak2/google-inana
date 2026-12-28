@@ -35,7 +35,7 @@ import { createDb } from './server/db';
 import { defaultLockColor, isLockColor, offersLockColor } from './src/utils/lockColor';
 import { cleanFeatures } from './src/utils/productFeatures';
 import { CollectionError, createCollections } from './server/collections';
-import { getTokenikoSnapshot, type TokenikoBar } from './server/tokenikoPrices';
+import { getTokenikoSnapshot, tokenikoRelayUrl, type TokenikoBar } from './server/tokenikoPrices';
 import { PARTNER_GROUPS, RATE_INFO, PartnerQuoteError, quoteFromRequest } from './server/partnerCalculator';
 
 export function createApp(store: Store, env: Record<string, any>) {
@@ -982,7 +982,7 @@ app.get('/api/gold-history', async (req: Request, res: Response) => {
 });
 
 // 3. Products Endpoints
-const tokenikoSnapshot = () => getTokenikoSnapshot(env.tokenikoFetch || globalThis.fetch);
+const tokenikoSnapshot = () => getTokenikoSnapshot(env.tokenikoFetch || globalThis.fetch, tokenikoRelayUrl(env.TOKENIKO_RELAY_URL));
 const usesTokeniko = (product: Product) => product.pricingMode === 'tokeniko' || collections.priceSourceFor(product.collection) === 'tokeniko';
 
 function pricedProduct(product: Product, snapshot?: Awaited<ReturnType<typeof tokenikoSnapshot>>): Product {

@@ -2,6 +2,8 @@ export const TOKENIKO_PRICES_URL = 'https://apigateway.tokeniko.com/shop/api/cat
 const MAX_RESPONSE_BYTES = 512 * 1024;
 const CACHE_MS = 30_000;
 const RETRY_MS = 5_000;
+/** How long the first source gets before the second one is asked as well. */
+const HEDGE_MS = 1_500;
 
 export type TokenikoBar = {
   id: string;
@@ -13,7 +15,7 @@ export type TokenikoBar = {
 };
 
 type Snapshot = { bars: Map<string, TokenikoBar>; expiresAt: number; error?: string };
-type PriceFeed = { snapshot: Snapshot; retryAt: number; pending?: Promise<Snapshot> };
+type PriceFeed = { snapshot: Snapshot; retryAt: number; pending?: Promise<Snapshot>; lastGood?: string };
 const feeds = new WeakMap<typeof fetch, PriceFeed>();
 
 export function parseTokenikoPrices(payload: unknown): Map<string, TokenikoBar> {
@@ -55,10 +57,11 @@ export function tokenikoFailureReason(error: unknown): string {
   return `خطای نامشخص در دریافت از توکنیکو${code ? ` (${code})` : ''}.`;
 }
 
-async function downloadOnce(fetchPrices: typeof fetch): Promise<Map<string, TokenikoBar>> {
-  const response = await fetchPrices(TOKENIKO_PRICES_URL, {
+async function downloadOnce(fetchPrices: typeof fetch, url = TOKENIKO_PRICES_URL, cancel?: AbortSignal): Promise<Map<string, TokenikoBar>> {
+  const timeout = AbortSignal.timeout(10_000);
+  const response = await fetchPrices(url, {
     headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; InanaGold/1.0)' },
-    signal: AbortSignal.timeout(10_000), redirect: 'error',
+    signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout, redirect: 'error',
   });
   if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
   const reader = response.body.getReader();
@@ -87,7 +90,55 @@ async function download(fetchPrices: typeof fetch): Promise<Map<string, Tokeniko
   }
 }
 
-export async function getTokenikoSnapshot(fetchPrices: typeof fetch = globalThis.fetch): Promise<Snapshot> {
+/**
+ * The relay is our own small server (relay/tokeniko) for when this host cannot reach Tokeniko.
+ * Its address comes from TOKENIKO_RELAY_URL; it must be https, and anything else is ignored.
+ */
+export function tokenikoRelayUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+    return `${url.origin}/prices`;
+  } catch { return null; }
+}
+
+/**
+ * Asks the source that worked last time (Tokeniko itself at first). If it fails or is slow, the other
+ * one is asked too, and the first good list wins, so customers never wait for a dead connection.
+ */
+async function downloadFromEither(fetchPrices: typeof fetch, relayUrl: string, feed: PriceFeed): Promise<Map<string, TokenikoBar>> {
+  const order = feed.lastGood === relayUrl ? [relayUrl, TOKENIKO_PRICES_URL] : [TOKENIKO_PRICES_URL, relayUrl];
+  const cancel = new AbortController();
+  let startSecond!: () => void;
+  const secondMayStart = new Promise<void>(resolve => { startSecond = resolve; });
+  const timer = setTimeout(startSecond, HEDGE_MS);
+  const ask = async (url: string) => {
+    const bars = await downloadOnce(fetchPrices, url, cancel.signal);
+    feed.lastGood = url;
+    return bars;
+  };
+  const first = ask(order[0]);
+  first.catch(() => startSecond());
+  const second = secondMayStart.then(() => {
+    if (cancel.signal.aborted) throw new Error('Not needed');
+    return ask(order[1]);
+  });
+  try {
+    return await Promise.any([first, second]);
+  } catch (failure) {
+    const [firstError, secondError] = (failure as AggregateError).errors;
+    const [direct, relay] = order[0] === TOKENIKO_PRICES_URL ? [firstError, secondError] : [secondError, firstError];
+    console.warn('Tokeniko relay unavailable:', (relay as Error)?.message || relay);
+    throw direct;
+  } finally {
+    clearTimeout(timer);
+    cancel.abort();
+    startSecond();
+  }
+}
+
+export async function getTokenikoSnapshot(fetchPrices: typeof fetch = globalThis.fetch, relayUrl: string | null = null): Promise<Snapshot> {
   let feed = feeds.get(fetchPrices);
   if (!feed) {
     feed = { snapshot: { bars: new Map(), expiresAt: 0 }, retryAt: 0 };
@@ -97,7 +148,7 @@ export async function getTokenikoSnapshot(fetchPrices: typeof fetch = globalThis
   if (feed.pending) return feed.pending;
   if (now < feed.snapshot.expiresAt || now < feed.retryAt) return feed.snapshot;
   const current = feed;
-  current.pending = download(fetchPrices).then(bars => {
+  current.pending = (relayUrl ? downloadFromEither(fetchPrices, relayUrl, current) : download(fetchPrices)).then(bars => {
     current.snapshot = { bars, expiresAt: Date.now() + CACHE_MS };
     return current.snapshot;
   }).catch(error => {
