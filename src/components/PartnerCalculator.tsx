@@ -10,9 +10,11 @@ interface Bar { name: string; weight: number; percent: number }
 interface Group { id: string; title: string; rate: RateKind; items: Bar[] }
 interface RateInfo { label: string; short: string; help: string; min: number; max: number }
 interface Quote {
-  sitePrice: number; customerPrice: number; saving: number; discount: number;
+  rate: number; sitePrice: number; customerPrice: number; saving: number; discount: number;
   internal?: { partnerPrice: number; gap: number; share: number };
 }
+/** The server's answer for one bar: today's live figures (null when not available) and the price. */
+interface Answer { bar: string; live: { rate: number | null; sitePrice: number | null }; at: number; quote: Quote | null }
 interface Line { group: string; name: string; weight: number; rate: number; rateName: string; quote: Quote; qty: number }
 
 // Persian and Arabic digits and separators are accepted; the value is kept as a whole number of toman.
@@ -22,6 +24,9 @@ const grouped = (text: string) => { const n = toNumber(text); return n ? toPersi
 const percent = (value: number) => `${toPersianDigits((value * 100).toFixed(2))}٪`;
 const weightText = (w: number) => toPersianDigits(String(w));
 const toman = (n: number) => formatToman(n, false);
+
+const REFRESH_MS = 60_000;
+const timeText = (at: number) => new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' }).format(at);
 
 const inputClass = 'w-full min-h-12 bg-[#060B14] border border-slate-700 focus:border-[#D4AF37] rounded-xl px-3 text-base text-white outline-none';
 
@@ -36,7 +41,8 @@ export const PartnerCalculator: React.FC = () => {
   const [rateText, setRateText] = useState<Partial<Record<RateKind, string>>>({});
   const [priceText, setPriceText] = useState('');
   const [qtyText, setQtyText] = useState('1');
-  const [quote, setQuote] = useState<Quote | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [refresh, setRefresh] = useState(0);
   const [quoteError, setQuoteError] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
   const request = useRef(0);
@@ -51,27 +57,44 @@ export const PartnerCalculator: React.FC = () => {
   const group = groups?.[groupIndex];
   const bar = group?.items[itemIndex];
   const info = group && rates ? rates[group.rate] : undefined;
-  const rate = group ? toNumber(rateText[group.rate] || '') : 0;
-  const sitePrice = toNumber(priceText);
-  const rateOk = !!info && rate >= info.min && rate <= info.max;
+  // Typed figures are only needed (and only used by the server) when a live one is not available.
+  const typedRate = group ? toNumber(rateText[group.rate] || '') : 0;
+  const typedPrice = toNumber(priceText);
+  const rateOk = !!info && typedRate >= info.min && typedRate <= info.max;
+  const barKey = group ? `${group.id}/${itemIndex}` : '';
+  const current = answer?.bar === barKey ? answer : null;
+  const quote = current?.quote || null;
 
-  // Ask the server for the price a moment after typing stops.
+  // Prices move during the day: ask again every minute while the page is being looked at.
   useEffect(() => {
-    setQuote(null); setQuoteError('');
-    if (!group || !bar || !rateOk || !sitePrice) return;
+    const again = () => { if (document.visibilityState === 'visible') setRefresh(n => n + 1); };
+    const id = window.setInterval(again, REFRESH_MS);
+    document.addEventListener('visibilitychange', again);
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', again); };
+  }, []);
+
+  // A price typed for one bar must not be used for the next one.
+  useEffect(() => { setPriceText(''); }, [barKey]);
+
+  // The server finds today's rate and site price itself; a short pause lets typing finish.
+  useEffect(() => {
+    setQuoteError('');
+    if (!group || !bar) return;
     const id = ++request.current;
     const timer = window.setTimeout(async () => {
       try {
-        const query = new URLSearchParams({ group: group.id, item: String(itemIndex), rate: String(rate), sitePrice: String(sitePrice) });
+        const query = new URLSearchParams({ group: group.id, item: String(itemIndex) });
+        if (rateOk) query.set('rate', String(typedRate));
+        if (typedPrice) query.set('sitePrice', String(typedPrice));
         const response = await fetch(`/api/partner/quote?${query}`, { headers: getAuthHeaders(), credentials: 'same-origin', cache: 'no-store' });
-        const data = await readApiResponse<Quote>(response, 'محاسبه انجام نشد.');
-        if (id === request.current) setQuote(data);
+        const data = await readApiResponse<Omit<Answer, 'bar'>>(response, 'محاسبه انجام نشد.');
+        if (id === request.current) setAnswer({ ...data, bar: barKey });
       } catch (error) {
-        if (id === request.current) setQuoteError(error instanceof Error ? error.message : 'ارتباط با سرور برقرار نشد.');
+        if (id === request.current) { setAnswer(null); setQuoteError(error instanceof Error ? error.message : 'ارتباط با سرور برقرار نشد.'); }
       }
-    }, 300);
+    }, 250);
     return () => window.clearTimeout(timer);
-  }, [group?.id, itemIndex, rate, sitePrice, rateOk]);
+  }, [barKey, typedRate, typedPrice, rateOk, refresh]);
 
   const totals = useMemo(() => lines.reduce((sum, line) => ({
     site: sum.site + line.quote.sitePrice * line.qty,
@@ -83,7 +106,7 @@ export const PartnerCalculator: React.FC = () => {
   const addLine = () => {
     if (!group || !bar || !quote || !info) return;
     const qty = Math.max(1, Math.floor(toNumber(qtyText) || 1));
-    setLines(list => [...list, { group: group.title, name: bar.name, weight: bar.weight, rate, rateName: info.short, quote, qty }]);
+    setLines(list => [...list, { group: group.title, name: bar.name, weight: bar.weight, rate: quote.rate, rateName: info.short, quote, qty }]);
     setPriceText(''); setQtyText('1');
   };
 
@@ -96,13 +119,30 @@ export const PartnerCalculator: React.FC = () => {
       <strong className={`block mt-1 text-lg ${tone}`}>{value}</strong>
     </div>
   );
+  const autoFigure = (label: string, value: number, note: string) => (
+    <div className="text-xs text-slate-400">{label}
+      <div className="mt-1 flex min-h-12 items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3">
+        <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-300">خودکار</span>
+        <strong className="text-base text-white">{toman(value)}</strong>
+      </div>
+      <span className="block mt-1 min-h-4 text-slate-500">{note}</span>
+    </div>
+  );
+  const waitingFigure = (label: string) => (
+    <div className="text-xs text-slate-400">{label}
+      <div role="status" className="mt-1 flex min-h-12 items-center rounded-xl border border-slate-700 bg-[#060B14] px-3 text-sm text-slate-400">در حال دریافت…</div>
+      <span className="block mt-1 min-h-4" />
+    </div>
+  );
+  const waiting = !current && !quoteError;
+  const source = group.rate === 't24' || group.rate === 'ts' ? 'توکنیکو' : 'زیوتو';
   const date = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' }).format(new Date());
 
   return (
     <section dir="rtl" className="max-w-5xl mx-auto px-3.5 sm:px-6 pb-16 space-y-5 text-slate-200">
       <header className="text-center space-y-2 print:hidden">
         <h1 className="flex items-center justify-center gap-2 text-2xl sm:text-3xl font-bold text-[#F5E8C7]"><Calculator className="w-7 h-7 text-[#D4AF37]" />ماشین حساب خرید عمده شمش</h1>
-        <p className="text-sm text-slate-400">شمش را انتخاب کنید، نرخ روز و قیمت امروز سایت را وارد کنید و قیمت ویژه‌ی خودتان را ببینید.</p>
+        <p className="text-sm text-slate-400">شمش را انتخاب کنید و قیمت ویژه‌ی خودتان را ببینید. نرخ روز و قیمت سایت خودکار گرفته می‌شود.</p>
       </header>
 
       <div className="rounded-3xl border border-[#D4AF37]/30 bg-[#0B1424]/90 p-4 sm:p-6 space-y-4 print:hidden">
@@ -117,18 +157,22 @@ export const PartnerCalculator: React.FC = () => {
               {group.items.map((item, index) => <option key={index} value={index}>{`${item.name} — ${weightText(item.weight)} گرم`}</option>)}
             </select>
           </label>
+          {waiting ? waitingFigure(`نرخ روز ${info.short} (تومان/گرم)`) : current?.live.rate
+            ? autoFigure(`نرخ روز ${info.short} (تومان/گرم)`, current.live.rate, `از سایت ${source}، ساعت ${timeText(current.at)}`) : (
           <label className="block text-xs text-slate-400">{info.label}
             <input className={`${inputClass} mt-1 font-bold`} dir="ltr" inputMode="numeric" value={rateText[group.rate] || ''}
               onChange={event => setRateText(map => ({ ...map, [group.rate]: grouped(event.target.value) }))} />
-            <span className={`block mt-1 min-h-4 ${rate && !rateOk ? 'text-rose-300' : 'text-slate-500'}`}>
-              {!rate || rateOk ? info.help : 'این عدد درست به نظر نمی‌رسد؛ واحد (تومان) را دوباره چک کنید.'}
+            <span className={`block mt-1 min-h-4 ${typedRate && !rateOk ? 'text-rose-300' : 'text-slate-500'}`}>
+              {!typedRate || rateOk ? `نرخ خودکار الان در دسترس نیست. ${info.help}` : 'این عدد درست به نظر نمی‌رسد؛ واحد (تومان) را دوباره چک کنید.'}
             </span>
-          </label>
+          </label>)}
+          {waiting ? waitingFigure('قیمت امروز همین شمش در سایت (تومان)') : current?.live.sitePrice
+            ? autoFigure('قیمت امروز همین شمش در سایت (تومان)', current.live.sitePrice, `از سایت ${source}، ساعت ${timeText(current.at)}`) : (
           <label className="block text-xs text-slate-400">قیمت امروز همین شمش در سایت (تومان)
             <input className={`${inputClass} mt-1 font-bold`} dir="ltr" inputMode="numeric" placeholder="مثلاً ۳۵٬۱۴۸٬۰۰۰" value={priceText}
               onChange={event => setPriceText(grouped(event.target.value))} />
-            <span className="block mt-1 min-h-4 text-slate-500">قیمت همین شمش را از صفحه‌ی محصول در سایت بنویسید.</span>
-          </label>
+            <span className="block mt-1 min-h-4 text-slate-500">قیمت خودکار الان در دسترس نیست. قیمت همین شمش را از صفحه‌ی محصول در سایت بنویسید.</span>
+          </label>)}
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
