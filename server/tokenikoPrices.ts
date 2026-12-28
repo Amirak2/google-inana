@@ -14,11 +14,13 @@ export type TokenikoBar = {
   priceRial: number;
 };
 
-type Snapshot = { bars: Map<string, TokenikoBar>; expiresAt: number; error?: string };
+type PriceList = { bars: Map<string, TokenikoBar>; granules: Map<string, TokenikoBar> };
+type Snapshot = PriceList & { expiresAt: number; error?: string };
 type PriceFeed = { snapshot: Snapshot; retryAt: number; pending?: Promise<Snapshot>; lastGood?: string };
 const feeds = new WeakMap<typeof fetch, PriceFeed>();
 
-export function parseTokenikoPrices(payload: unknown): Map<string, TokenikoBar> {
+/** Reads the bars (appearance 2) or the silver granules, «ساچمه» (appearance 1). */
+export function parseTokenikoPrices(payload: unknown, appearance: 1 | 2 = 2): Map<string, TokenikoBar> {
   if (!payload || typeof payload !== 'object') throw new Error('Invalid Tokeniko response');
   const { ErrorCode, Model } = payload as { ErrorCode?: unknown; Model?: unknown };
   if (ErrorCode !== 200 || !Array.isArray(Model) || Model.length > 2000) {
@@ -27,7 +29,7 @@ export function parseTokenikoPrices(payload: unknown): Map<string, TokenikoBar> 
   const bars = new Map<string, TokenikoBar>();
   const ids = new Set<string>();
   for (const row of Model) {
-    if (!row || row.AppearanceType !== 2 || ![1, 2].includes(row.MaterialType)) continue;
+    if (!row || row.AppearanceType !== appearance || ![1, 2].includes(row.MaterialType)) continue;
     if (typeof row.Id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.Id)) continue;
     const id = row.Id.toLowerCase();
     if (ids.has(id)) throw new Error('Duplicate Tokeniko bar ID');
@@ -57,7 +59,7 @@ export function tokenikoFailureReason(error: unknown): string {
   return `خطای نامشخص در دریافت از توکنیکو${code ? ` (${code})` : ''}.`;
 }
 
-async function downloadOnce(fetchPrices: typeof fetch, url = TOKENIKO_PRICES_URL, cancel?: AbortSignal): Promise<Map<string, TokenikoBar>> {
+async function downloadOnce(fetchPrices: typeof fetch, url = TOKENIKO_PRICES_URL, cancel?: AbortSignal): Promise<PriceList> {
   const timeout = AbortSignal.timeout(10_000);
   const response = await fetchPrices(url, {
     headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; InanaGold/1.0)' },
@@ -78,11 +80,12 @@ async function downloadOnce(fetchPrices: typeof fetch, url = TOKENIKO_PRICES_URL
     }
     json += decoder.decode(value, { stream: true });
   }
-  return parseTokenikoPrices(JSON.parse(json + decoder.decode()));
+  const payload = JSON.parse(json + decoder.decode());
+  return { bars: parseTokenikoPrices(payload), granules: parseTokenikoPrices(payload, 1) };
 }
 
 /** One retry after a short pause covers a dropped connection; the last failure's reason is kept. */
-async function download(fetchPrices: typeof fetch): Promise<Map<string, TokenikoBar>> {
+async function download(fetchPrices: typeof fetch): Promise<PriceList> {
   try { return await downloadOnce(fetchPrices); }
   catch {
     await new Promise(resolve => setTimeout(resolve, 600));
@@ -107,16 +110,16 @@ export function tokenikoRelayUrl(value: unknown): string | null {
  * Asks the source that worked last time (Tokeniko itself at first). If it fails or is slow, the other
  * one is asked too, and the first good list wins, so customers never wait for a dead connection.
  */
-async function downloadFromEither(fetchPrices: typeof fetch, relayUrl: string, feed: PriceFeed): Promise<Map<string, TokenikoBar>> {
+async function downloadFromEither(fetchPrices: typeof fetch, relayUrl: string, feed: PriceFeed): Promise<PriceList> {
   const order = feed.lastGood === relayUrl ? [relayUrl, TOKENIKO_PRICES_URL] : [TOKENIKO_PRICES_URL, relayUrl];
   const cancel = new AbortController();
   let startSecond!: () => void;
   const secondMayStart = new Promise<void>(resolve => { startSecond = resolve; });
   const timer = setTimeout(startSecond, HEDGE_MS);
   const ask = async (url: string) => {
-    const bars = await downloadOnce(fetchPrices, url, cancel.signal);
+    const list = await downloadOnce(fetchPrices, url, cancel.signal);
     feed.lastGood = url;
-    return bars;
+    return list;
   };
   const first = ask(order[0]);
   first.catch(() => startSecond());
@@ -141,20 +144,20 @@ async function downloadFromEither(fetchPrices: typeof fetch, relayUrl: string, f
 export async function getTokenikoSnapshot(fetchPrices: typeof fetch = globalThis.fetch, relayUrl: string | null = null): Promise<Snapshot> {
   let feed = feeds.get(fetchPrices);
   if (!feed) {
-    feed = { snapshot: { bars: new Map(), expiresAt: 0 }, retryAt: 0 };
+    feed = { snapshot: { bars: new Map(), granules: new Map(), expiresAt: 0 }, retryAt: 0 };
     feeds.set(fetchPrices, feed);
   }
   const now = Date.now();
   if (feed.pending) return feed.pending;
   if (now < feed.snapshot.expiresAt || now < feed.retryAt) return feed.snapshot;
   const current = feed;
-  current.pending = (relayUrl ? downloadFromEither(fetchPrices, relayUrl, current) : download(fetchPrices)).then(bars => {
-    current.snapshot = { bars, expiresAt: Date.now() + CACHE_MS };
+  current.pending = (relayUrl ? downloadFromEither(fetchPrices, relayUrl, current) : download(fetchPrices)).then(list => {
+    current.snapshot = { ...list, expiresAt: Date.now() + CACHE_MS };
     return current.snapshot;
   }).catch(error => {
     const reason = tokenikoFailureReason(error);
     console.warn('Tokeniko price list unavailable:', reason, (error as Error)?.message || error);
-    current.snapshot = { bars: new Map(), expiresAt: 0, error: reason };
+    current.snapshot = { bars: new Map(), granules: new Map(), expiresAt: 0, error: reason };
     current.retryAt = Date.now() + RETRY_MS;
     return current.snapshot;
   }).finally(() => { current.pending = undefined; });

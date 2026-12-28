@@ -4,7 +4,10 @@ import { createAuthStore } from '../server/authStore.ts';
 import { createApp } from '../server.ts';
 
 // Only partners and administrators open the bulk-buyer calculator; only the master admin grants the role.
-const env = { SESSION_SECRET: 'partner-access-test-secret-longer-than-32', NODE_ENV: 'test' };
+const env = { SESSION_SECRET: 'partner-access-test-secret-longer-than-32', NODE_ENV: 'test',
+  // No live prices here: the calculator falls back to typed figures.
+  partnerPriceFetch: async () => { throw new Error('offline'); }, tokenikoFetch: async () => { throw new Error('offline'); } };
+console.warn = () => {};
 const store = new Store(env);
 const auth = createAuthStore(store, env);
 const app = createApp(store, env);
@@ -38,13 +41,14 @@ const bars = await request('/api/partner/bars', partner.token);
 assert.equal(bars.status, 200);
 assert.equal((await bars.json()).groups.length, 5);
 const partnerQuote = await (await request(quotePath, partner.token)).json();
-assert.equal(partnerQuote.customerPrice, 35106000);
-assert.equal(partnerQuote.internal, undefined, 'partners never receive the partner price or shares');
+assert.deepEqual(partnerQuote.live, { rate: null, sitePrice: null });
+assert.equal(partnerQuote.quote.customerPrice, 35106000);
+assert.equal(partnerQuote.quote.internal, undefined, 'partners never receive the partner price or shares');
 assert.ok(!JSON.stringify(partnerQuote).includes('34360000'));
 assert.equal((await request('/api/admin/users', partner.token)).status, 403);
 
 const adminQuote = await (await request(quotePath, manager.token)).json();
-assert.deepEqual(adminQuote.internal, { partnerPrice: 34360000, gap: 1119000, share: 373000 });
+assert.deepEqual(adminQuote.quote.internal, { partnerPrice: 34360000, gap: 1119000, share: 373000 });
 assert.equal((await request('/api/partner/quote?group=zioto-gold&item=2&rate=334198700&sitePrice=35479000', partner.token)).status, 400);
 
 // Taking the role away closes the calculator on the next request.

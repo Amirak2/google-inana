@@ -136,12 +136,18 @@ export function quotePartnerBar(bar: PartnerBar, metal: 'gold' | 'silver', rate:
 
 export class PartnerQuoteError extends Error { statusCode = 400; }
 
-/** Validates a request body and returns the quote, or throws a PartnerQuoteError with a Persian message. */
-export function quoteFromRequest(body: any): { group: PartnerGroup; bar: PartnerBar; quote: PartnerQuote } {
+/** The chosen bar, or a PartnerQuoteError. */
+export function barFromRequest(body: any): { group: PartnerGroup; bar: PartnerBar } {
   const group = PARTNER_GROUPS.find(item => item.id === body?.group);
   const index = Number(body?.item);
   const bar = group && Number.isInteger(index) ? group.items[index] : undefined;
   if (!group || !bar) throw new PartnerQuoteError('شمش انتخاب‌شده معتبر نیست.');
+  return { group, bar };
+}
+
+/** Validates a request body and returns the quote, or throws a PartnerQuoteError with a Persian message. */
+export function quoteFromRequest(body: any): { group: PartnerGroup; bar: PartnerBar; quote: PartnerQuote } {
+  const { group, bar } = barFromRequest(body);
   const rate = Number(body?.rate), sitePrice = Number(body?.sitePrice);
   const info = RATE_INFO[group.rate];
   if (!Number.isFinite(rate) || rate < info.min || rate > info.max) throw new PartnerQuoteError('نرخ روز درست به نظر نمی‌رسد؛ واحد (تومان) را دوباره چک کنید.');

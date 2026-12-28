@@ -36,7 +36,8 @@ import { defaultLockColor, isLockColor, offersLockColor } from './src/utils/lock
 import { cleanFeatures } from './src/utils/productFeatures';
 import { CollectionError, createCollections } from './server/collections';
 import { getTokenikoSnapshot, tokenikoRelayUrl, type TokenikoBar } from './server/tokenikoPrices';
-import { PARTNER_GROUPS, RATE_INFO, PartnerQuoteError, quoteFromRequest } from './server/partnerCalculator';
+import { PARTNER_GROUPS, RATE_INFO, PartnerQuoteError, barFromRequest, quoteFromRequest } from './server/partnerCalculator';
+import { partnerLivePrices } from './server/partnerLivePrices';
 
 export function createApp(store: Store, env: Record<string, any>) {
 const fetch: typeof globalThis.fetch = env.marketFetch || globalThis.fetch;
@@ -2652,20 +2653,32 @@ const requirePartnerAuth = (req: AuthenticatedRequest, res: Response, next: Next
   next();
 };
 
+const partnerPriceSources = {
+  fetchPrices: (env.partnerPriceFetch || globalThis.fetch) as typeof fetch,
+  relayUrl: tokenikoRelayUrl(env.TOKENIKO_RELAY_URL),
+  tokeniko: () => tokenikoSnapshot(),
+};
+
 app.get('/api/partner/bars', requirePartnerAuth, (_req: AuthenticatedRequest, res: Response) => {
   res.setHeader('Cache-Control', 'private, no-store');
   res.json({ groups: PARTNER_GROUPS, rates: RATE_INFO });
 });
 
 // The price is computed on the server; partners receive only their own price, never Inana's or the contact's share.
-app.get('/api/partner/quote', requirePartnerAuth, (req: AuthenticatedRequest, res: Response) => {
+// Rate and site price are today's live figures. What the partner types counts only for a figure that is not available.
+app.get('/api/partner/quote', requirePartnerAuth, async (req: AuthenticatedRequest, res: Response) => {
   res.setHeader('Cache-Control', 'private, no-store');
   try {
-    const { quote } = quoteFromRequest(req.query);
+    const { group, bar } = barFromRequest(req.query);
+    const live = await partnerLivePrices(partnerPriceSources, group, bar);
+    const rate = live.rate ?? Number(req.query.rate || 0);
+    const typedPrice = live.sitePrice ?? Number(req.query.sitePrice || 0);
+    const answer = { live: { rate: live.rate ?? null, sitePrice: live.sitePrice ?? null }, at: Date.now() };
+    if (!rate || !typedPrice) { res.json({ ...answer, quote: null }); return; }
+    const { quote } = quoteFromRequest({ ...req.query, rate, sitePrice: typedPrice });
     const { sitePrice, customerPrice, saving, discount, partnerPrice, gap, share } = quote;
-    res.json(req.user?.role === 'admin'
-      ? { sitePrice, customerPrice, saving, discount, internal: { partnerPrice, gap, share } }
-      : { sitePrice, customerPrice, saving, discount });
+    const own = { rate: Math.round(rate), sitePrice, customerPrice, saving, discount };
+    res.json({ ...answer, quote: req.user?.role === 'admin' ? { ...own, internal: { partnerPrice, gap, share } } : own });
   } catch (error: any) {
     res.status(error instanceof PartnerQuoteError ? 400 : 500).json({ error: error instanceof PartnerQuoteError ? error.message : 'محاسبه انجام نشد.' });
   }

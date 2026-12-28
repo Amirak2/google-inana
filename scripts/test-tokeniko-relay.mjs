@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { TOKENIKO_PRICES_URL, getTokenikoSnapshot, tokenikoRelayUrl } from '../server/tokenikoPrices.ts';
+import { TOKENIKO_BOARD_URL } from '../server/partnerLivePrices.ts';
 
 const { createRelay } = createRequire(import.meta.url)('../relay/tokeniko/server.js');
 const id = 'b7a7d830-c918-4c1a-b0ec-422ce4f195bb';
@@ -56,13 +57,16 @@ assert.match(none.error, /ECONNREFUSED/);
 Date.now = realNow;
 
 // The relay server itself.
+const board = { products: [{ name: 'Gold995', sellPrice: 326803226 }] };
 let upstream = 0, mode = 'ok';
-const server = createRelay(async url => { upstream++; assert.equal(url, TOKENIKO_PRICES_URL); if (mode !== 'ok') throw new Error('down'); return Response.json(list); });
+const server = createRelay(async url => { upstream++; assert.ok([TOKENIKO_PRICES_URL, TOKENIKO_BOARD_URL].includes(url)); if (mode !== 'ok') throw new Error('down'); return Response.json(url === TOKENIKO_BOARD_URL ? board : list); });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 const many = await Promise.all(Array.from({ length: 20 }, () => fetch(`${base}/prices`).then(r => r.json())));
 assert.deepEqual(many[0], list);
 assert.equal(upstream, 1, 'Many visitors cause one Tokeniko request');
+assert.deepEqual(await (await fetch(`${base}/board`)).json(), board);
+assert.equal((await fetch(`${base}/toString`)).status, 404);
 assert.equal((await fetch(`${base}/health`)).status, 200);
 assert.equal((await fetch(`${base}/anything`)).status, 404);
 assert.equal((await fetch(`${base}/prices`, { method: 'POST' })).status, 405);
@@ -70,6 +74,7 @@ mode = 'down'; shift = 6000; Date.now = () => realNow() + shift;
 const failed = await fetch(`${base}/prices`);
 assert.equal(failed.status, 502, 'An old list is never served');
 assert.equal((await failed.json()).Model, undefined);
+assert.equal((await fetch(`${base}/board`)).status, 502);
 Date.now = realNow; console.warn = quiet;
 server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
 console.log('PASS: bullion prices come from Tokeniko or our relay, whichever answers, and never from an old list.');
