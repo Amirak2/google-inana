@@ -38,6 +38,7 @@ import { CollectionError, createCollections } from './server/collections';
 import { getTokenikoSnapshot, tokenikoRelayUrl, type TokenikoBar } from './server/tokenikoPrices';
 import { PARTNER_GROUPS, RATE_INFO, PartnerQuoteError, barFromRequest, quoteFromRequest } from './server/partnerCalculator';
 import { partnerLivePrices } from './server/partnerLivePrices';
+import { PartnerOrderError, isPartnerItem, pricePartnerOrder } from './server/partnerOrder';
 
 export function createApp(store: Store, env: Record<string, any>) {
 const fetch: typeof globalThis.fetch = env.marketFetch || globalThis.fetch;
@@ -1901,7 +1902,8 @@ app.post('/api/orders', requireAuth, async (req: AuthenticatedRequest, res: Resp
         computedTotalWeight = activeQuote.totalWeight;
         computedTotalPrice = activeQuote.totalPrice;
         validatedItems = activeQuote.items;
-        itemsToProcess = activeQuote.items.map((qi) => ({
+        // Partner bars have no stock row, so there is nothing to check or deduct for them.
+        itemsToProcess = activeQuote.items.filter((qi) => !isPartnerItem(qi.productId)).map((qi) => ({
           productId: qi.productId,
           quantity: qi.quantity,
         }));
@@ -2147,7 +2149,7 @@ async function handleOrderStatusUpdate(
       const previousStatus = normalizeOrderStatus(order.status);
       const wasRejected = order.status === 'رد شده' || order.status === 'لغو شده';
       const quantities = new Map<string, number>();
-      for (const item of order.items) quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
+      for (const item of order.items) if (!isPartnerItem(item.productId)) quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
 
       // 1. Transition to Rejected/Cancelled: Restore inventory only once
       if (isRejecting && !order.inventoryReleased) {
@@ -2681,6 +2683,37 @@ app.get('/api/partner/quote', requirePartnerAuth, async (req: AuthenticatedReque
     res.json({ ...answer, quote: req.user?.role === 'admin' ? { ...own, internal: { partnerPrice, gap, share } } : own });
   } catch (error: any) {
     res.status(error instanceof PartnerQuoteError ? 400 : 500).json({ error: error instanceof PartnerQuoteError ? error.message : 'محاسبه انجام نشد.' });
+  }
+});
+
+// The partner's list becomes a ten-minute price guarantee; the payment itself is an ordinary order (POST /api/orders).
+app.post('/api/partner/order-quote', requirePartnerAuth, async (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const uid = req.user!.uid;
+  if (!checkRateLimit(`quote_user_${uid}`, 10, 60000).allowed || !checkRateLimit(`quote_ip_${req.ip}`, 30, 60000).allowed) {
+    res.status(429).json({ error: 'تعداد درخواست‌ها زیاد است. یک دقیقه بعد دوباره تلاش کنید.' }); return;
+  }
+  try {
+    const items = await pricePartnerOrder(req.body?.items, (group, bar) => partnerLivePrices(partnerPriceSources, group, bar));
+    const now = Date.now();
+    store.get('quoteOwners', uid);
+    // A changed list replaces the earlier one. The earlier quote stays on file, so money already sent for it can still be registered.
+    for (const [id, quote] of quotesMap.entries()) {
+      if (now > (quote.retainUntil ?? quote.expiresAt + 86400000)) quotesMap.delete(id);
+      else if (quote.userId === uid && quote.expiresAt > now && quote.items.every(item => isPartnerItem(item.productId))) quotesMap.set(id, { ...quote, expiresAt: now });
+    }
+    inventoryPolicy.assertOrderLimit(uid, true);
+    const quoteId = `quote_${now}_${crypto.randomBytes(6).toString('hex')}`;
+    const expiresAt = now + 10 * 60 * 1000;
+    const totalPrice = items.reduce((sum, item) => sum + item.totalPrice, 0);
+    store.set('quoteOwners', uid, quoteId);
+    quotesMap.set(quoteId, { quoteId, reservationId: quoteId, items, totalWeight: 0, totalPrice,
+      goldPriceAtQuote: currentGoldState.pricePerGram, expiresAt, createdAt: now, retainUntil: expiresAt + 86400000, userId: uid });
+    res.json({ success: true, quoteId, totalPrice, expiresAt,
+      items: items.map(({ productTitle, unitPrice, quantity, totalPrice: total }) => ({ productTitle, unitPrice, quantity, totalPrice: total })) });
+  } catch (error: any) {
+    const known = error instanceof PartnerOrderError || error instanceof PartnerQuoteError || error?.statusCode === 429;
+    res.status(known ? error.statusCode : 500).json({ error: known ? error.message : 'آماده کردن پرداخت انجام نشد. دوباره تلاش کنید.' });
   }
 });
 

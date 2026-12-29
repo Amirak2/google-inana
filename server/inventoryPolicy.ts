@@ -1,5 +1,6 @@
 import type { Store } from './storage';
 import type { Order, Product } from '../src/types';
+import { isPartnerItem } from './partnerOrder';
 
 const MINUTE = 60000;
 type HoldWindow = { until: number; nextAllowedAt: number; revision: number };
@@ -14,7 +15,7 @@ export function createInventoryPolicy(store: Store) {
       for (const r of list) if (r.userId === `usr_${uid}` && r.expiresAt > Date.now() && (r.reservationId || `cart_${r.userId}`) !== replacingReservation) add(id, r.quantity);
     }
     for (const order of store.map<Order>('orders').values()) {
-      if (order.userId === uid && order.status === 'در انتظار بررسی' && !order.inventoryReleased) for (const item of order.items) add(item.productId, item.quantity);
+      if (order.userId === uid && order.status === 'در انتظار بررسی' && !order.inventoryReleased) for (const item of order.items) if (!isPartnerItem(item.productId)) add(item.productId, item.quantity);
     }
     if (held.size > 3 || [...held.values()].reduce((sum, quantity) => sum + quantity, 0) > 6) deny('تا تأیید پرداخت، حداکثر ۳ نوع محصول و مجموع ۶ عدد را می‌توانید نگه دارید. برای خرید بیشتر با پشتیبانی تماس بگیرید.');
   }

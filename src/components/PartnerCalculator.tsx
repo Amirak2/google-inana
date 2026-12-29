@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Calculator, Printer, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Calculator, Printer, Trash2, X } from 'lucide-react';
 import { getAuthHeaders } from '../utils/authHelper';
 import { readApiResponse } from '../utils/apiResponse';
 import { formatToman, toPersianDigits } from '../utils/persianFormatter';
 import { useAuth } from '../context/AuthContext';
+import { PartnerCheckout } from './PartnerCheckout';
 
 type RateKind = 'z24' | 'z18' | 'zs' | 't24' | 'ts';
 interface Bar { name: string; weight: number; percent: number }
@@ -15,7 +16,7 @@ interface Quote {
 }
 /** The server's answer for one bar: today's live figures (null when not available) and the price. */
 interface Answer { bar: string; live: { rate: number | null; sitePrice: number | null }; at: number; quote: Quote | null }
-interface Line { group: string; name: string; weight: number; rate: number; rateName: string; quote: Quote; qty: number }
+interface Line { groupId: string; item: number; group: string; name: string; weight: number; rate: number; rateName: string; quote: Quote; qty: number }
 
 // Persian and Arabic digits and separators are accepted; the value is kept as a whole number of toman.
 const latin = (text: string) => text.replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
@@ -45,6 +46,7 @@ export const PartnerCalculator: React.FC = () => {
   const [refresh, setRefresh] = useState(0);
   const [quoteError, setQuoteError] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
+  const [paying, setPaying] = useState(false);
   const request = useRef(0);
 
   useEffect(() => {
@@ -105,13 +107,16 @@ export const PartnerCalculator: React.FC = () => {
 
   const addLine = () => {
     if (!group || !bar || !quote || !info) return;
-    const qty = Math.max(1, Math.floor(toNumber(qtyText) || 1));
-    setLines(list => [...list, { group: group.title, name: bar.name, weight: bar.weight, rate: quote.rate, rateName: info.short, quote, qty }]);
+    const qty = Math.min(100, Math.max(1, Math.floor(toNumber(qtyText) || 1)));
+    setLines(list => [...list, { groupId: group.id, item: itemIndex, group: group.title, name: bar.name, weight: bar.weight, rate: quote.rate, rateName: info.short, quote, qty }]);
     setPriceText(''); setQtyText('1');
   };
 
   if (loadError) return <p role="alert" className="max-w-3xl mx-auto rounded-2xl border border-rose-500/40 bg-rose-950/40 p-6 text-center text-sm text-rose-200">{loadError}</p>;
   if (!groups || !rates || !group || !bar || !info) return <p role="status" className="py-24 text-center text-sm text-slate-400">در حال بارگذاری ماشین حساب…</p>;
+
+  if (paying) return <PartnerCheckout items={lines.map(line => ({ group: line.groupId, item: line.item, quantity: line.qty }))} listTotal={totals.customer}
+    onBack={() => setPaying(false)} onDone={() => { setLines([]); setPaying(false); }} onOrdered={() => setLines([])} />;
 
   const stat = (label: string, value: string, tone = 'text-white') => (
     <div className="rounded-2xl border border-slate-800 bg-[#0A1120] p-3">
@@ -183,12 +188,14 @@ export const PartnerCalculator: React.FC = () => {
         </div>
 
         {isAdmin && quote?.internal && (
-          <div className="grid grid-cols-3 gap-2 rounded-2xl border border-amber-500/30 bg-amber-950/20 p-3 text-xs" aria-label="فقط برای مدیر">
-            <span className="col-span-3 text-amber-300 font-bold">فقط برای مدیر (همکار این بخش را نمی‌بیند)</span>
+          <details className="rounded-2xl border border-amber-500/30 bg-amber-950/20 p-3 text-xs">
+            <summary className="cursor-pointer font-bold text-amber-300">فقط برای مدیر</summary>
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
             <span>قیمت همکار: <strong className="text-white">{toman(quote.internal.partnerPrice)}</strong></span>
             <span>کل اختلاف: <strong className="text-white">{toman(quote.internal.gap)}</strong></span>
             <span>سهم اینانا و رابط، هر کدام: <strong className="text-white">{toman(quote.internal.share)}</strong></span>
-          </div>
+            </div>
+          </details>
         )}
         {quoteError && <p role="alert" className="text-sm text-rose-300">{quoteError}</p>}
 
@@ -221,7 +228,7 @@ export const PartnerCalculator: React.FC = () => {
                     <dt className="text-slate-400">قیمت سایت</dt><dd className="text-left">{toman(line.quote.sitePrice * line.qty)}</dd>
                     <dt className="text-slate-400">تخفیف</dt><dd className="text-left">{percent(line.quote.discount)}</dd>
                     <dt className="text-slate-400">قیمت برای شما</dt><dd className="text-left font-bold text-[#E6CA65]">{toman(line.quote.customerPrice * line.qty)}</dd>
-                    {isAdmin && <><dt className="text-amber-300">سهم هر نفر</dt><dd className="text-left text-amber-200">{toman((line.quote.internal?.share || 0) * line.qty)}</dd></>}
+                    {isAdmin && <><dt className="text-amber-300">سهم هر نفر (فقط مدیر)</dt><dd className="text-left text-amber-200">{toman((line.quote.internal?.share || 0) * line.qty)}</dd></>}
                   </dl>
                 </li>
               ))}
@@ -237,7 +244,7 @@ export const PartnerCalculator: React.FC = () => {
                   <th className="p-2 text-right font-normal">شمش</th><th className="p-2 text-right font-normal">نرخ روز</th>
                   <th className="p-2 text-right font-normal">قیمت سایت</th><th className="p-2 text-right font-normal">تعداد</th>
                   <th className="p-2 text-right font-normal">تخفیف</th><th className="p-2 text-right font-normal">قیمت برای شما</th>
-                  {isAdmin && <th className="p-2 text-right font-normal text-amber-300">سهم هر نفر</th>}
+                  {isAdmin && <th className="p-2 text-right font-normal text-amber-300 print:hidden">سهم هر نفر (فقط مدیر)</th>}
                   <th className="p-2 print:hidden" />
                 </tr>
               </thead>
@@ -250,7 +257,7 @@ export const PartnerCalculator: React.FC = () => {
                     <td className="p-2">{toPersianDigits(line.qty)}</td>
                     <td className="p-2">{percent(line.quote.discount)}</td>
                     <td className="p-2 whitespace-nowrap font-bold text-[#F5E8C7]">{toman(line.quote.customerPrice * line.qty)}</td>
-                    {isAdmin && <td className="p-2 whitespace-nowrap text-amber-200">{toman((line.quote.internal?.share || 0) * line.qty)}</td>}
+                    {isAdmin && <td className="p-2 whitespace-nowrap text-amber-200 print:hidden">{toman((line.quote.internal?.share || 0) * line.qty)}</td>}
                     <td className="p-2 print:hidden"><button type="button" aria-label="حذف" onClick={() => setLines(list => list.filter((_, i) => i !== index))} className="p-2 text-rose-300"><X className="w-4 h-4" /></button></td>
                   </tr>
                 ))}
@@ -259,18 +266,25 @@ export const PartnerCalculator: React.FC = () => {
                 <tr className="font-bold">
                   <td className="p-2">جمع کل</td><td /><td className="p-2 whitespace-nowrap">{toman(totals.site)}</td><td /><td />
                   <td className="p-2 whitespace-nowrap text-[#F5E8C7]">{toman(totals.customer)}</td>
-                  {isAdmin && <td className="p-2 whitespace-nowrap text-amber-200">{toman(totals.share)}</td>}
+                  {isAdmin && <td className="p-2 whitespace-nowrap text-amber-200 print:hidden">{toman(totals.share)}</td>}
                   <td />
                 </tr>
               </tfoot>
             </table>
             </div>
             <p className="mt-2 text-sm text-emerald-300">صرفه‌جویی کل شما: {toman(totals.site - totals.customer)} تومان</p>
-            {isAdmin && <p className="mt-1 text-xs text-amber-200">فقط برای مدیر — پرداخت به همکار: {toman(totals.partner)} · سهم اینانا: {toman(totals.share)} · سهم رابط: {toman(totals.share)}</p>}
+            {isAdmin && (
+              <details className="mt-2 text-xs text-amber-200 print:hidden">
+                <summary className="cursor-pointer text-amber-300">فقط برای مدیر</summary>
+                <p className="mt-1">پرداخت به همکار: {toman(totals.partner)} · سهم اینانا: {toman(totals.share)} · سهم رابط: {toman(totals.share)}</p>
+              </details>
+            )}
           </div>
         )}
         {lines.length > 0 && (
           <div className="flex flex-wrap gap-2 print:hidden">
+            <button type="button" onClick={() => { setPaying(true); window.scrollTo({ top: 0 }); }}
+              className="min-h-12 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-5 text-sm font-bold text-slate-950 sm:w-auto">فهرست کامل است؛ ادامه و پرداخت<ArrowLeft className="w-4 h-4" /></button>
             <button type="button" onClick={() => window.print()} className="min-h-11 inline-flex items-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold"><Printer className="w-4 h-4" />چاپ / ذخیره PDF</button>
             <button type="button" onClick={() => setLines([])} className="min-h-11 inline-flex items-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-rose-300"><Trash2 className="w-4 h-4" />پاک کردن فهرست</button>
           </div>
