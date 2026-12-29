@@ -46,7 +46,7 @@ export function requestBuckets(pathname: string): string[] {
   if (/^\/api\/(notifications|orders|admin)(\/|$)/.test(pathname)) buckets.push('notifications', 'notificationReads');
   if (/^\/api\/(orders|admin)(\/|$)/.test(pathname)) buckets.push('smsOutbox');
   if (pathname.startsWith('/api/notifications')) buckets.push('orders');
-  if (/^\/api\/(orders|cart|products|admin)/.test(pathname)) buckets.push('orders', 'idempotency', 'quotes', 'quoteOwners', 'reservations', 'trackingCodes', 'inventoryHolds');
+  if (/^\/api\/(orders|cart|products|admin|partner\/order-quote)/.test(pathname)) buckets.push('orders', 'idempotency', 'quotes', 'quoteOwners', 'reservations', 'trackingCodes', 'inventoryHolds');
   if (/^\/api\/(orders|admin)/.test(pathname)) buckets.push(...ACCOUNTING_BUCKETS);
   return buckets;
 }
