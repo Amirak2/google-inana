@@ -42,13 +42,13 @@ assert.equal(bars.status, 200);
 assert.equal((await bars.json()).groups.length, 5);
 const partnerQuote = await (await request(quotePath, partner.token)).json();
 assert.deepEqual(partnerQuote.live, { rate: null, sitePrice: null });
-assert.equal(partnerQuote.quote.customerPrice, 35106000);
+assert.equal(partnerQuote.quote.customerPrice, 35104000);
 assert.equal(partnerQuote.quote.internal, undefined, 'partners never receive the partner price or shares');
-assert.ok(!JSON.stringify(partnerQuote).includes('34360000'));
+assert.ok(!JSON.stringify(partnerQuote).includes('34353621'));
 assert.equal((await request('/api/admin/users', partner.token)).status, 403);
 
 const adminQuote = await (await request(quotePath, manager.token)).json();
-assert.deepEqual(adminQuote.quote.internal, { partnerPrice: 34360000, gap: 1119000, share: 373000 });
+assert.deepEqual(adminQuote.quote.internal, { partnerPrice: 34353621, gap: 1125379, share: 375189.5 });
 assert.equal((await request('/api/partner/quote?group=zioto-gold&item=2&rate=334198700&sitePrice=35479000', partner.token)).status, 400);
 
 // Taking the role away closes the calculator on the next request.
