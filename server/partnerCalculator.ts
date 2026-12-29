@@ -121,11 +121,11 @@ export interface PartnerQuote {
   partnerPrice: number; gap: number; share: number;
 }
 
-/** Same arithmetic as the Excel sheet: gold tax is 10% of the fee, silver tax is 10% of the whole price. */
+/** Gold tax is 10% of the fee, silver tax is 10% of the whole price. The partner price is exact, to one toman; only the buyer's price is rounded up. */
 export function quotePartnerBar(bar: PartnerBar, metal: 'gold' | 'silver', rate: number, sitePrice: number): PartnerQuote {
   const raw = bar.weight * rate;
   const fee = raw * bar.percent / 100;
-  const partnerPrice = metal === 'gold' ? ceilTo(raw + fee + fee * 0.1, 1e4) : Math.round(ceilTo(raw + fee, 1e4) * 1.1);
+  const partnerPrice = Math.round(metal === 'gold' ? raw + fee * 1.1 : (raw + fee) * 1.1);
   const gap = sitePrice - partnerPrice;
   const customerPrice = gap > 0 ? ceilTo(sitePrice - gap / 3, 1000) : sitePrice;
   return {
