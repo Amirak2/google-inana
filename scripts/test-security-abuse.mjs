@@ -67,7 +67,7 @@ try {
   const first = await request('/api/orders/quote', 'POST', { items: items.slice(0, 3) }, tokens[1]);
   assert.equal(first.status, 200);
   assert.equal(first.body.expiresAt, now + 10 * 60000);
-  now += 5 * 60000;
+  now += 6 * 60000;
   const repeat = await request('/api/cart/reserve-batch', 'POST', { items: items.slice(0, 3) }, tokens[1]);
   assert.equal(repeat.status, 200);
   assert.equal(repeat.body.reserved, false, 'Drafts cannot create or extend payment reservations');
@@ -75,18 +75,27 @@ try {
   assert.equal(quote.status, 200);
   assert.equal(quote.body.expiresAt, now + 10 * 60000, 'Checkout reserves inventory for ten minutes');
   await request('/api/cart/release-reservation', 'POST', {}, tokens[1]);
-  assert.equal((await request('/api/orders/quote', 'POST', { items: items.slice(3, 4) }, tokens[1])).status, 429);
-  now += 26 * 60000;
-  assert.equal((await request('/api/orders/quote', 'POST', { items: items.slice(0, 1) }, tokens[1])).status, 429, 'Release/recreate cannot reset the owner hold budget');
-  now += 15 * 60000;
+  // 16 minutes held so far. Leaving and coming back after the old 20-minute mark is an ordinary customer.
+  now += 14 * 60000;
+  assert.equal((await request('/api/orders/quote', 'POST', { items: items.slice(0, 1) }, tokens[1])).status, 200, 'A returning customer is not refused');
+  // Holding without a break runs out of the 60-minute budget, and swapping items does not reset it.
+  for (let i = 0; i < 3; i++) { now += 11 * 60000; assert.equal((await request('/api/orders/quote', 'POST', { items: items.slice(i, i + 1) }, tokens[1])).status, 200); }
+  now += 11 * 60000;
+  const refused = await request('/api/orders/quote', 'POST', { items: items.slice(3, 4) }, tokens[1]);
+  assert.equal(refused.status, 429, 'Release/recreate cannot reset the owner hold budget');
+  assert.match(refused.body.error, /حدود [۰-۹]+ دقیقه/);
+  now += 30 * 60000;
   assert.equal((await request('/api/orders/quote', 'POST', { items: items.slice(0, 1) }, tokens[1])).status, 200);
 
-  // Concurrent quotes cannot race past the per-account product quota.
+  // Concurrent quotes end with one cart held, never both.
   const raced = await Promise.all([
     request('/api/orders/quote', 'POST', { items: items.slice(0, 2) }, tokens[2]),
     request('/api/orders/quote', 'POST', { items: items.slice(2, 4) }, tokens[2]),
   ]);
-  assert.deepEqual(raced.map(r => r.status).sort(), [200, 429]);
+  assert.ok(raced.some(r => r.status === 200));
+  const heldByRacer = items.flatMap(item => (db.get('reservations', item.productId) || []).filter(r => r.userId === `usr_${users[2].uid}`));
+  assert.equal(new Set(heldByRacer.map(r => r.reservationId)).size, 1);
+  assert.equal(heldByRacer.length, 2);
 
   // Unverified orders are capped; after the hold expires, stock returns exactly once.
   const order = await request('/api/orders', 'POST', payload(items.slice(4, 5)), tokens[3]);

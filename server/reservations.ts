@@ -23,31 +23,31 @@ export function createReservationEngine(store: Store, products: () => Product[])
     }
   }
 
-  function getReservedStock(productId: string, excludeReservationId?: string): number {
+  function getReservedStock(productId: string, excluded: string[] = []): number {
     cleanExpiredReservations();
     const list = stockReservations.get(productId) || [];
     return list
-      .filter((r) => !excludeReservationId || (r.reservationId || `cart_${r.userId}`) !== excludeReservationId)
+      .filter((r) => !excluded.includes(r.reservationId || `cart_${r.userId}`))
       .reduce((sum, r) => sum + r.quantity, 0);
   }
 
-  function getAvailableStock(product: Product, excludeReservationId?: string): number {
+  function getAvailableStock(product: Product, excluded: string[] = []): number {
     store.get('products', product.id); // Include the authoritative inventory row in commit validation.
     const baseStock = product.stock !== undefined ? product.stock : 5;
-    const reserved = getReservedStock(product.id, excludeReservationId);
+    const reserved = getReservedStock(product.id, excluded);
     return Math.max(0, baseStock - reserved);
   }
 
-  function reserveCart(items: unknown, owner: string, expiresAt: number, reservationId: string, replaceId = reservationId) {
+  function reserveCart(items: unknown, owner: string, expiresAt: number, reservationId: string, replacing: string[] = [reservationId]) {
     const quantities = cartQuantities(items);
     const policy = createInventoryPolicy(store);
-    policy.assertCapacity(owner.replace(/^usr_/, ''), quantities, replaceId);
+    policy.assertCapacity(owner.replace(/^usr_/, ''), quantities, replacing);
     for (const [id, quantity] of quantities) {
       const product = products().find(p => p.id === id);
-      if (!product || getAvailableStock(product, replaceId) < quantity) throw new Error('موجودی یکی از محصولات سبد کافی نیست. لطفاً سبد را بررسی کنید.');
+      if (!product || getAvailableStock(product, replacing) < quantity) throw new Error('موجودی یکی از محصولات سبد کافی نیست. لطفاً سبد را بررسی کنید.');
     }
     for (const [id, list] of stockReservations) {
-      const remaining = list.filter(r => (r.reservationId || `cart_${r.userId}`) !== replaceId);
+      const remaining = list.filter(r => !replacing.includes(r.reservationId || `cart_${r.userId}`));
       if (remaining.length) stockReservations.set(id, remaining); else stockReservations.delete(id);
     }
     for (const [id, quantity] of quantities) {
