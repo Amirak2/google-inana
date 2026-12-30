@@ -1288,6 +1288,88 @@ export const UNCOLLECTED_GOLD_PRODUCTS: Product[] = [
   },
 ];
 
+// Zioto Kids bars, sold at Tokeniko's price plus the owner's percent like the ones added in the admin panel.
+// Facts and photos are the maker's. The designs the owner already registered (toy story, Lego, Gabby, Sonic,
+// Jurassic and Panda in gold) are not here, and a bar already on the site is never added a second time.
+export const BULLION_COLLECTION = 'INANA BULLION';
+const ZIOTO_KIDS: [metal: 'gold' | 'silver', key: string, name: string, tokenikoId: string, back: 'pink' | 'blue', opening: string][] = [
+  ['gold', 'hello-kitty', 'هلو کیتی', '6704bd5c-625c-43f1-8275-12c70210201f', 'pink', 'هدیه‌ای از طلای واقعی برای کودکانی است که این شخصیت دوست‌داشتنی و پاپیون صورتی‌اش را دوست دارند'],
+  ['gold', 'sofia', 'سوفیا', 'f18260bf-2378-47a8-87ec-7d427dc52ef6', 'pink', 'هدیه‌ای از طلای واقعی برای کودکانی است که دنیای قصه‌ها و شاهزاده‌خانم‌ها را دوست دارند'],
+  ['gold', 'monsters', 'مانسترز', '88dfdc4f-bafb-4a78-90bf-346b835844b6', 'pink', 'هدیه‌ای از طلای واقعی برای کودکانی است که هیولاهای مهربان و بامزهٔ این انیمیشن را دوست دارند'],
+  ['gold', 'dora', 'دورا', 'f10288d1-7c94-41bd-863e-00b5e62ac544', 'pink', 'هدیه‌ای از طلای واقعی برای کودکانی است که مثل دورا عاشق سفر و کشف چیزهای تازه‌اند'],
+  ['gold', 'pony', 'پونی', '633b1dab-8d03-478f-a594-06e874fd4cb9', 'pink', 'هدیه‌ای از طلای واقعی برای کودکانی است که پونی‌های رنگارنگ و دنیای دوستی آن‌ها را دوست دارند'],
+  ['gold', 'spiderman', 'اسپایدرمن', '3dc6c4df-c026-4037-8b8c-f300081c31f5', 'blue', 'هدیه‌ای از طلای واقعی برای کودکانی است که قهرمان‌ها و ماجراجویی را دوست دارند'],
+  ['silver', 'labubu', 'لبوبو', '993889e2-52eb-4142-8134-5cbfd51b20d5', 'pink', 'هدیه‌ای از نقرهٔ واقعی برای کودکانی است که عروسک‌های بامزهٔ لبوبو را دوست دارند'],
+  ['silver', 'simon', 'سایمون', '64586de0-d2b3-4aa0-ae0d-4a9249dd4ef2', 'pink', 'هدیه‌ای از نقرهٔ واقعی برای کودکانی است که این خرگوش بازیگوش را دوست دارند'],
+  ['silver', 'bluey', 'بلویی', '4c7c9275-37af-40c4-ac6b-1ad89bd06e6b', 'pink', 'هدیه‌ای از نقرهٔ واقعی برای کودکانی است که بلویی و بازی‌های خانوادگی‌اش را دوست دارند'],
+  ['silver', 'peppa-pig', 'پپا پیگ', 'cefe7c61-090e-4543-9baf-da88e0a84a40', 'pink', 'هدیه‌ای از نقرهٔ واقعی برای کودکانی است که پپا و خانوادهٔ شادش را دوست دارند'],
+  ['silver', 'hello-kitty', 'هلو کیتی', '571095e2-a003-44b6-aec3-a68113626fdf', 'pink', 'هدیه‌ای از نقرهٔ واقعی برای کودکانی است که این شخصیت دوست‌داشتنی را دوست دارند'],
+  ['silver', 'dora', 'دورا', '715f7800-66b6-448f-879f-7201a7a4a813', 'pink', 'هدیه‌ای از نقرهٔ واقعی برای کودکانی است که مثل دورا عاشق سفر و کشف چیزهای تازه‌اند'],
+  ['silver', 'lego', 'لگو', '80a46db4-7266-4ecb-a949-57b8b044a5e6', 'blue', 'هدیه‌ای از نقرهٔ واقعی برای کودکانی است که ساختن و سرهم کردن قطعه‌ها را دوست دارند'],
+  ['silver', 'ice-age', 'عصر یخبندان', '0887f32f-0754-497d-b7cb-57353f06ca21', 'blue', 'هدیه‌ای از نقرهٔ واقعی برای کودکانی است که گروه بامزهٔ عصر یخبندان را دوست دارند'],
+  ['silver', 'spongebob', 'باب اسفنجی', 'bb4395da-9873-43ff-ad67-4576480e3012', 'blue', 'هدیه‌ای از نقرهٔ واقعی برای کودکانی است که باب اسفنجی و دوستانش را دوست دارند'],
+  ['silver', 'cars', 'ماشین‌ها', '9373430f-4c38-4f2d-bedf-56b99b5bb6cb', 'blue', 'هدیه‌ای از نقرهٔ واقعی برای کودکانی است که مسابقه و ماشین‌ها را دوست دارند'],
+  ['silver', 'paw-patrol', 'سگ‌های نگهبان', '30fbb126-ca6c-4e6c-adc6-5d676a189349', 'blue', 'هدیه‌ای از نقرهٔ واقعی برای کودکانی است که این گروه نجات کوچک و شجاع را دوست دارند'],
+  ['silver', 'minecraft', 'ماینکرافت', '890ee207-3897-4fe3-b157-d11ffabbfa01', 'blue', 'هدیه‌ای از نقرهٔ واقعی برای کودکان و نوجوانانی است که دنیای ساخت‌وساز ماینکرافت را دوست دارند'],
+];
+
+export const BULLION_PRODUCTS: Product[] = ZIOTO_KIDS.map(([metal, key, name, tokenikoId, back, opening], index) => {
+  const gold = metal === 'gold';
+  const title = gold ? `شمش طلا 0.1 گرمی زیوتو کیدز ${name}` : `شمش نقره 2.5 گرمی زیوتو کیدز ${name}`;
+  const wrapper = `${back === 'pink' ? 'دخترانه' : 'پسرانه'}، با تصویر ${name} در جلو و رنگ ${back === 'pink' ? 'صورتی' : 'آبی'} در پشت`;
+  return {
+    id: `inana-bullion-kids-${metal}-${key}`,
+    title,
+    slug: title.replace(/\s+/g, '-'),
+    category: gold ? 'شمش طلا' : 'شمش نقره',
+    collection: BULLION_COLLECTION,
+    pricingMode: 'tokeniko',
+    tokenikoId,
+    tokenikoMarkupPercent: 7,
+    pearlPrice: 0,
+    weight: gold ? 0.1 : 2.5,
+    purity: gold ? '995 از ۱۰۰۰' : '999.9 از ۱۰۰۰',
+    customMakingChargePercent: 0,
+    customProfitPercent: null,
+    additionalCost: 0,
+    stoneCost: 0,
+    discountPercent: 0,
+    images: [`/products/pearls/zioto-kids-${metal}-${key}.jpeg`, `/products/pearls/zioto-kids-${metal}-back-${back}.jpeg`],
+    description: [
+      `${gold ? 'شمش طلا 100 سوتی' : 'شمش نقره 2.5 گرمی'} زیوتو کیدز طرح ${name}، ${opening}.`,
+      gold
+        ? `این شمش از طلای ۲۴ عیار با خلوص ۹۹۵ و وزن ۱۰۰ سوت (۰٫۱ گرم) است و در بسته‌بندی ${wrapper}، عرضه می‌شود. وزن کم آن خرید مرحله‌به‌مرحله و پس‌انداز برای آیندهٔ فرزند را آسان‌تر می‌کند.`
+        : `این شمش از نقره با خلوص ۹۹۹٫۹ و وزن ۲٫۵ گرم است و در بسته‌بندی ${wrapper}، عرضه می‌شود. قیمت مناسب آن خرید مرحله‌به‌مرحله و پس‌انداز برای آیندهٔ فرزند را آسان‌تر می‌کند.`,
+      'مهم‌ترین ویژگی‌های این محصول عبارت‌اند از:',
+      ...[
+        gold ? '100 سوت (0.1گرم) طلای 24 عیار با خلوص 995' : '2.5 گرم نقره با خلوص 999.9',
+        gold ? 'دارای نشان تاییدیه آزمایشگاهی (ASSAYER)، شماره سریال اختصاصی، کد یکتا' : 'دارای نشان تاییدیه آزمایشگاهی (ASSAYER)',
+        ...(gold ? ['قابلیت استعلام با شماره سریال درج‌شده زیر بارکد میله‌ای بسته‌بندی'] : []),
+        'امکان بررسی اصالت با اسکن QR code و مشاهده شناسه در بستر مرتبط با GS1',
+        ...(gold ? ['هولوگرام برچسبی روی پشت شمش برای کمک به بررسی اصالت'] : []),
+        'ضمانت بازخرید به نرخ روز',
+        `بسته‌بندی فانتزی با طرح ${name} در جلو و رنگ ${back === 'pink' ? 'صورتی' : 'آبی'} در پشت`,
+        gold ? 'دفترچه آموزش سواد مالی با داستان، پرسش و تمرین‌های مستقل از شخصیت بسته‌بندی' : 'دفترچه آموزش سواد مالی به کودکان',
+        'وزن اقتصادی و امکان برنامه‌ریزی برای خرید تدریجی متناسب با بودجه خانواده',
+        'کاربرد به‌عنوان هدیه کودکانه و آغاز آشنایی با نگهداری دارایی مالی',
+      ].map(line => `•       ${line}`),
+    ].join('\n\n'),
+    features: [
+      'بسته‌بندی امنیتی و ضدجعل با QR Code برای رهگیری اصالت در سامانه GS1 ایران.',
+      'نقدشوندگی بالا و قیمت مناسب با کمترین حباب نسبت به سکه.',
+      'ضمانت بازخرید به نرخ روز.',
+    ],
+    dimensions: 'استاندارد',
+    sku: `INA-K${gold ? 'G' : 'S'}-${key.toUpperCase()}`,
+    stock: 200,
+    isNewArrival: true,
+    isBestSeller: false,
+    isFeatured: true,
+    // Just behind the owner's own bars in "newest", gold before silver.
+    createdAt: new Date(Date.UTC(2026, 11, 30, 15, 40) - index * 60_000).toISOString(),
+  };
+});
+
 export const INITIAL_PRODUCTS: Product[] = [
   ...UNCOLLECTED_GOLD_PRODUCTS,
   ...SEA_PRODUCTS,
