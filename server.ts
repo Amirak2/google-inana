@@ -14,7 +14,7 @@ import { createNotifications } from './server/notifications';
 
 import crypto from 'crypto';
 
-import { RETIRED_COLLECTION_NAMES, INITIAL_COLLECTIONS, INITIAL_PRODUCTS, PEARL_PRODUCTS, PEARL_GOLD_PRODUCTS, LETTER_PRODUCTS, SEA_PRODUCTS, UNCOLLECTED_GOLD_PRODUCTS, GUIDING_STAR_PRODUCT_ID, GUIDING_STAR_PHOTOS } from './src/data/seedData';
+import { RETIRED_COLLECTION_NAMES, INITIAL_COLLECTIONS, INITIAL_PRODUCTS, PEARL_PRODUCTS, PEARL_GOLD_PRODUCTS, LETTER_PRODUCTS, SEA_PRODUCTS, UNCOLLECTED_GOLD_PRODUCTS, GUIDING_STAR_PRODUCT_ID, GUIDING_STAR_PHOTOS, BULLION_COLLECTION, BULLION_PRODUCTS } from './src/data/seedData';
 import { GoldHistoryPoint, GoldPriceData, Order, OtherMarketsData, PricingSettings, Product, SystemLogModule, SEASONAL_THEMES } from './src/types';
 import { calculateProductPrice, DEFAULT_SETTINGS, isTokenikoMarkupPercent } from './src/utils/pricingEngine';
 import { productGoldSale } from './src/utils/accounting';
@@ -1447,6 +1447,13 @@ app.delete('/api/products/:id', requireAdminAuth, (req: AuthenticatedRequest, re
 
 // 4. Collections & Categories
 const collections = createCollections(store, INITIAL_COLLECTIONS);
+// Add the owner's new bars once, when the bullion collection exists and no product sells the same bar yet.
+if (collections.priceSourceFor(BULLION_COLLECTION) === 'tokeniko') {
+  for (const bar of BULLION_PRODUCTS) {
+    seedProductsOnce(`bullionV1-${bar.id}`, productsList.some(product => product.tokenikoId === bar.tokenikoId) ? [] : [bar]);
+  }
+  productsList = getAllProductsFromDb();
+}
 app.get('/api/collections', (_req: Request, res: Response) => {
   res.json(collections.list());
 });

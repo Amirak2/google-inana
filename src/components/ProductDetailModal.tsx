@@ -86,7 +86,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
     <div role="dialog" aria-modal="true" aria-labelledby="product-detail-title" className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-slate-950/80 backdrop-blur-xl animate-in fade-in duration-300">
       <div
         id="product-detail-modal-card"
-        className="relative w-full max-w-4xl bg-[#060B15] border border-[#D4AF37]/40 rounded-2xl sm:rounded-3xl overflow-hidden shadow-[0_20px_70px_rgba(0,0,0,0.9)] my-auto text-slate-100 max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] flex flex-col min-w-0"
+        className="relative w-full max-w-4xl lg:max-w-5xl bg-[#060B15] border border-[#D4AF37]/40 rounded-2xl sm:rounded-3xl overflow-hidden shadow-[0_20px_70px_rgba(0,0,0,0.9)] my-auto text-slate-100 max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] flex flex-col min-w-0"
         onClick={(e) => e.stopPropagation()}
       >
         {settings.seasonalTheme === 'christmas' && <CardHolly className="left-1/2 top-0.5 h-7 w-9 -translate-x-1/2" />}
@@ -233,7 +233,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
               {featuresWithoutLock(product).length > 0 && (
                 <div className="mb-6">
                   <span className="text-base font-bold text-white block mb-3">ویژگی‌ها و مزایا:</span>
-                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-[15px] leading-relaxed text-slate-200">
+                  <ul className="space-y-2.5 text-[15px] leading-relaxed text-slate-200">
                     {featuresWithoutLock(product).map((f, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4AF37]" />
