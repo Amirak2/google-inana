@@ -1313,7 +1313,7 @@ const ZIOTO_KIDS: [metal: 'gold' | 'silver', key: string, name: string, tokeniko
   ['silver', 'minecraft', 'ماینکرافت', '890ee207-3897-4fe3-b157-d11ffabbfa01', 'blue', 'هدیه‌ای از نقرهٔ واقعی برای کودکان و نوجوانانی است که دنیای ساخت‌وساز ماینکرافت را دوست دارند'],
 ];
 
-export const BULLION_PRODUCTS: Product[] = ZIOTO_KIDS.map(([metal, key, name, tokenikoId, back, opening], index) => {
+const ZIOTO_KIDS_PRODUCTS: Product[] = ZIOTO_KIDS.map(([metal, key, name, tokenikoId, back, opening], index) => {
   const gold = metal === 'gold';
   const title = gold ? `شمش طلا 0.1 گرمی زیوتو کیدز ${name}` : `شمش نقره 2.5 گرمی زیوتو کیدز ${name}`;
   const wrapper = `${back === 'pink' ? 'دخترانه' : 'پسرانه'}، با تصویر ${name} در جلو و رنگ ${back === 'pink' ? 'صورتی' : 'آبی'} در پشت`;
@@ -1369,6 +1369,116 @@ export const BULLION_PRODUCTS: Product[] = ZIOTO_KIDS.map(([metal, key, name, to
     createdAt: new Date(Date.UTC(2026, 11, 30, 15, 40) - index * 60_000).toISOString(),
   };
 });
+
+// The rest of the maker's range: Zioto and Zioto Plus gold, Zioto silver bars and granules, and the Ziboko Shahnameh
+// months. Only products with a live Tokeniko price are listed. The four the maker itself shows as sold out start at 0.
+type ZiotoItem = { kind: 'gold' | 'plus' | 'silver' | 'granules' | 'ziboko'; key: string; label: string; grams: number; tokenikoId: string; photos: number; stock: number; story?: string };
+const ZIOTO_RANGE: ZiotoItem[] = [
+  { kind: 'gold', key: 'gold-0-5g', label: 'نیم گرمی', grams: 0.5, tokenikoId: 'e407c8a9-2957-45be-b42d-a7ba43637235', photos: 2, stock: 200 },
+  { kind: 'gold', key: 'gold-1g', label: '1 گرمی', grams: 1, tokenikoId: 'c825f372-39cb-474b-8179-1761aed3ba08', photos: 2, stock: 200 },
+  { kind: 'gold', key: 'gold-2-5g', label: '2.5 گرمی', grams: 2.5, tokenikoId: '614d20be-f543-41ba-af29-0726129d2d40', photos: 2, stock: 200 },
+  { kind: 'gold', key: 'gold-5g', label: '5 گرمی', grams: 5, tokenikoId: '3c06c036-1510-4953-960f-0cef60da0298', photos: 2, stock: 200 },
+  { kind: 'gold', key: 'gold-10g', label: '10 گرمی', grams: 10, tokenikoId: 'eb79a643-2f51-4640-b370-53fa6edaef72', photos: 2, stock: 200 },
+  { kind: 'gold', key: 'gold-20g', label: '20 گرمی', grams: 20, tokenikoId: 'da1c51b1-7370-4d59-836c-fb9d46e554a2', photos: 2, stock: 200 },
+  { kind: 'gold', key: 'gold-1oz', label: '1 اونسی', grams: 31.1, tokenikoId: '6a197914-919c-4abe-9419-8a82c10b9702', photos: 2, stock: 200 },
+  { kind: 'gold', key: 'gold-50g', label: '50 گرمی', grams: 50, tokenikoId: '4495d4b6-d9f0-4732-ae42-9a2b43001746', photos: 1, stock: 200 },
+  { kind: 'gold', key: 'gold-100g', label: '100 گرمی', grams: 100, tokenikoId: 'e55b3f5b-942a-4669-bf61-82a88f540f77', photos: 1, stock: 200 },
+  { kind: 'gold', key: 'gold-250g', label: '250 گرمی', grams: 250, tokenikoId: 'acd19abd-bfc3-4334-8cba-c5c7d7f9c7f6', photos: 1, stock: 0 },
+  { kind: 'gold', key: 'gold-500g', label: '500 گرمی', grams: 500, tokenikoId: 'd805fe68-4921-4cd2-a8a5-2cf451950faa', photos: 1, stock: 0 },
+  { kind: 'gold', key: 'gold-1000g', label: '1 کیلوگرمی', grams: 1000, tokenikoId: '297bcc7f-62d2-4087-818c-c7f320614499', photos: 1, stock: 0 },
+  { kind: 'plus', key: 'plus-1g', label: '1 گرمی', grams: 1, tokenikoId: 'b7a7d830-c918-4c1a-b0ec-422ce4f195bb', photos: 2, stock: 0 },
+  { kind: 'plus', key: 'plus-5g', label: '5 گرمی', grams: 5, tokenikoId: '528de0f1-c41a-4a55-81ae-6bae511345ff', photos: 2, stock: 200 },
+  { kind: 'plus', key: 'plus-10g', label: '10 گرمی', grams: 10, tokenikoId: '3f3d7103-e832-4a17-a9f7-a67caacacd91', photos: 2, stock: 200 },
+  { kind: 'silver', key: 'silver-2-5g', label: '2.5 گرمی', grams: 2.5, tokenikoId: 'c7d93602-3947-47d8-ae0d-dab0da1d9a5d', photos: 2, stock: 200 },
+  { kind: 'silver', key: 'silver-5g', label: '5 گرمی', grams: 5, tokenikoId: 'd7c1a83a-df95-4da7-a275-92738cf96925', photos: 2, stock: 200 },
+  { kind: 'silver', key: 'silver-10g', label: '10 گرمی', grams: 10, tokenikoId: '6fec2b3d-2374-4608-825d-5439912d1bfb', photos: 2, stock: 200 },
+  { kind: 'silver', key: 'silver-15g', label: '15 گرمی', grams: 15, tokenikoId: '3f884908-e4a8-41e4-b72a-c865562db406', photos: 2, stock: 200 },
+  { kind: 'silver', key: 'silver-1oz', label: '1 اونسی', grams: 31.1, tokenikoId: '4d346157-9c1c-4a5e-8463-4684caeed6ae', photos: 2, stock: 200 },
+  { kind: 'silver', key: 'silver-50g', label: '50 گرمی', grams: 50, tokenikoId: '1914ba69-0faa-4b47-8937-bbfb913ef9d1', photos: 2, stock: 200 },
+  { kind: 'silver', key: 'silver-100g', label: '100 گرمی', grams: 100, tokenikoId: '3c7f049f-eb2b-42a5-8af0-acf836bd1f8a', photos: 1, stock: 200 },
+  { kind: 'silver', key: 'silver-250g', label: '250 گرمی', grams: 250, tokenikoId: 'd537fa96-c094-47b0-9a4e-38578594709b', photos: 1, stock: 200 },
+  { kind: 'silver', key: 'silver-500g', label: '500 گرمی', grams: 500, tokenikoId: '1c482456-1a73-40f0-8c7b-082021641bb1', photos: 1, stock: 200 },
+  { kind: 'silver', key: 'silver-1000g', label: '1 کیلوگرمی', grams: 1000, tokenikoId: 'e67a9582-4f30-43a6-a60a-c5e7c8cdc6de', photos: 1, stock: 200 },
+  { kind: 'silver', key: 'silver-100oz', label: '100 اونسی', grams: 3110, tokenikoId: '83324756-f938-45a0-8608-8be86b6e6c90', photos: 1, stock: 200 },
+  { kind: 'granules', key: 'granules-25g', label: '25 گرمی', grams: 25, tokenikoId: '674ce676-45d6-4046-b24a-5fb60fac1da2', photos: 2, stock: 200 },
+  { kind: 'granules', key: 'granules-50g', label: '50 گرمی', grams: 50, tokenikoId: 'a67dac25-f7b4-4ea1-9a19-5af55d170928', photos: 2, stock: 200 },
+  { kind: 'granules', key: 'granules-100g', label: '100 گرمی', grams: 100, tokenikoId: '8cb88c7f-efe1-4afc-b28c-a93f13140f53', photos: 2, stock: 200 },
+  { kind: 'ziboko', key: 'ziboko-farvardin', label: 'فروردین', grams: 31.1, tokenikoId: '0c5c94af-95a0-4840-bff2-c38bb9366c73', photos: 3, stock: 200, story: 'عشق رودابه و زال' },
+  { kind: 'ziboko', key: 'ziboko-ordibehesht', label: 'اردیبهشت', grams: 31.1, tokenikoId: '3fd8942d-d185-4bf6-b2e7-993f1f0ca0fd', photos: 3, stock: 200, story: 'تولد رستم و نقش سیمرغ' },
+  { kind: 'ziboko', key: 'ziboko-khordad', label: 'خرداد', grams: 31.1, tokenikoId: 'abe981e5-b39f-4bee-b470-a4e7adba9f23', photos: 3, stock: 200, story: 'گذر سیاوش از آتش' },
+  { kind: 'ziboko', key: 'ziboko-tir', label: 'تیر', grams: 31.1, tokenikoId: '43b1b427-3f7d-4fa6-9c72-0f88b282316f', photos: 3, stock: 200, story: 'سیاوش و فرنگیس' },
+  { kind: 'ziboko', key: 'ziboko-mordad', label: 'مرداد', grams: 31.1, tokenikoId: 'a8559066-b3fb-4e19-9b07-c53e2e4fa8bf', photos: 3, stock: 200, story: 'نبرد رستم با دیو سپید' },
+  { kind: 'ziboko', key: 'ziboko-shahrivar', label: 'شهریور', grams: 31.1, tokenikoId: 'f7aa8131-72e6-4e4e-9956-01c30259cc02', photos: 3, stock: 200, story: 'دیدار رستم و تهمینه' },
+  { kind: 'ziboko', key: 'ziboko-mehr', label: 'مهر', grams: 31.1, tokenikoId: '16665643-9e6d-4b7a-b4e0-d15ec405a449', photos: 3, stock: 200, story: 'نبرد گردآفرید و سهراب' },
+  { kind: 'ziboko', key: 'ziboko-aban', label: 'آبان', grams: 31.1, tokenikoId: '2ea5a97d-10e3-47b5-9e84-ac6e41d327df', photos: 3, stock: 200, story: 'نبرد رستم و سهراب' },
+  { kind: 'ziboko', key: 'ziboko-azar', label: 'آذر', grams: 31.1, tokenikoId: 'ddd2f0d7-1b91-4d7b-b3be-46520ca6bfb5', photos: 3, stock: 200, story: 'بیژن و منیژه' },
+  { kind: 'ziboko', key: 'ziboko-dey', label: 'دی', grams: 31.1, tokenikoId: '47e6dce0-6d34-4562-89ea-2bc090269850', photos: 3, stock: 200, story: 'رستم و اکوان دیو' },
+  { kind: 'ziboko', key: 'ziboko-bahman', label: 'بهمن', grams: 31.1, tokenikoId: '08e1121e-8079-4e6c-b090-6b7ac2fff9a5', photos: 3, stock: 200, story: 'تسخیر دژ بهمن' },
+  { kind: 'ziboko', key: 'ziboko-esfand', label: 'اسفند', grams: 31.1, tokenikoId: '157dcb8e-89c7-4dd0-a6a1-f1d0eb1afb51', photos: 3, stock: 200, story: 'نبرد رستم و اسفندیار' },
+];
+
+const ZIOTO_PRODUCTS: Product[] = ZIOTO_RANGE.map(({ kind, key, label, grams, tokenikoId, photos, stock, story }, index) => {
+  const gold = kind === 'gold' || kind === 'plus';
+  const cast = kind !== 'granules' && kind !== 'ziboko' && grams >= 50;
+  const purity = kind === 'gold' ? '995' : '999.9';
+  const metal = gold ? 'طلای 24 عیار' : 'نقره';
+  const title = kind === 'ziboko' ? `شمش نقره 1 اونسی زیبوکو ماه ${label}`
+    : `${kind === 'granules' ? 'ساچمه نقره' : gold ? 'شمش طلا' : 'شمش نقره'} ${label} زیوتو${kind === 'plus' ? ' پلاس' : ''}`;
+  const weightText = `${grams} گرم${/اونس/.test(label) ? ` (${label.replace('ی', '')})` : kind === 'ziboko' ? ' (1 اونس)' : ''}`;
+  const opening = kind === 'ziboko'
+    ? `${title} از مجموعهٔ شاهنامه است. روی بسته‌بندی آن نشان ماه ${label} و نگارهٔ «${story}» نقش بسته و برای هدیهٔ تولد متولدین ${label} و نگهداری در مجموعه انتخاب مناسبی است.`
+    : kind === 'granules' ? `${title}، نقرهٔ خالص به شکل دانه‌های ریز است که در بسته‌بندی وکیوم و ضدجعل عرضه می‌شود.`
+      : `${title}، ${metal} با خلوص ${purity} و وزن ${weightText} است${cast ? ' و به روش ریخته‌گری تولید شده است' : ' و در بسته‌بندی امنیتی و ضدجعل عرضه می‌شود'}.`;
+  return {
+    id: `inana-bullion-zioto-${key}`,
+    title,
+    slug: title.replace(/\s+/g, '-'),
+    category: gold ? 'شمش طلا' : 'شمش نقره',
+    collection: BULLION_COLLECTION,
+    pricingMode: 'tokeniko',
+    tokenikoId,
+    tokenikoMarkupPercent: 7,
+    pearlPrice: 0,
+    weight: grams,
+    purity: `${purity} از ۱۰۰۰`,
+    customMakingChargePercent: 0,
+    customProfitPercent: null,
+    additionalCost: 0,
+    stoneCost: 0,
+    discountPercent: 0,
+    images: Array.from({ length: photos }, (_, photo) => `/products/pearls/zioto-${key}-${photo + 1}.jpeg`),
+    description: [
+      opening,
+      'مهم‌ترین ویژگی‌های این محصول عبارت‌اند از:',
+      ...[
+        `${weightText} ${metal} با خلوص ${purity}`,
+        ...(kind === 'ziboko' ? [`بسته‌بندی ویژه با نشان ماه ${label} و نگارهٔ «${story}» از شاهنامه`] : []),
+        ...(cast ? ['تولید به روش ریخته‌گری (کستینگ)'] : []),
+        kind === 'granules' ? 'بسته‌بندی وکیوم و ضدجعل با شماره سریال اختصاصی و کد یکتا' : 'دارای نشان تاییدیه آزمایشگاهی (ASSAYER) و شماره سریال اختصاصی',
+        'امکان بررسی اصالت با اسکن QR code و مشاهده شناسنامه کالا در سامانه GS1 ایران',
+        'دارای تاییدیه اتحادیه طلا و جواهر ایران و اتحادیه جهانی IPMI',
+        ...(kind === 'ziboko' ? ['همراه با جعبه مخصوص هدیه'] : []),
+        'ضمانت بازخرید به نرخ روز',
+      ].map(line => `•       ${line}`),
+    ].join('\n\n'),
+    features: [
+      'بسته‌بندی امنیتی و ضدجعل با QR Code برای رهگیری اصالت در سامانه GS1 ایران.',
+      'تأییدیه‌های معتبر: اتحادیه طلا و جواهر ایران، اتحادیه جهانی (IPMI) و نشان آزمایشگاهی ASSAYER.',
+      'نقدشوندگی بالا و قیمت مناسب با کمترین حباب نسبت به سکه.',
+      'ضمانت بازخرید به نرخ روز.',
+    ],
+    dimensions: 'استاندارد',
+    sku: `INA-Z-${key.toUpperCase()}`,
+    stock,
+    isNewArrival: true,
+    isBestSeller: false,
+    isFeatured: true,
+    // Dated before the jewellery, so the shop's first page is not filled with bars.
+    createdAt: new Date(Date.UTC(2026, 8, 1, 12) - index * 60_000).toISOString(),
+  };
+});
+
+export const BULLION_PRODUCTS: Product[] = [...ZIOTO_KIDS_PRODUCTS, ...ZIOTO_PRODUCTS];
 
 export const INITIAL_PRODUCTS: Product[] = [
   ...UNCOLLECTED_GOLD_PRODUCTS,

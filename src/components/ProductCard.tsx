@@ -149,7 +149,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView }
         </div>
 
         {/* Dynamic Computed Price & Action Button Footer */}
-        <div className="mt-2 sm:mt-4 pt-2 sm:pt-3 border-t border-slate-700/80 group-hover:border-slate-700 flex items-center justify-between transition-colors duration-300">
+        <div className="mt-2 sm:mt-4 pt-2 sm:pt-3 border-t border-slate-700/80 group-hover:border-slate-700 flex items-center justify-between gap-2 transition-colors duration-300">
           <div className="flex min-w-0 flex-col">
             {/* The old price shares the label's line, so discounted cards are as tall as the rest. */}
             <span className="flex h-4 items-center gap-1 whitespace-nowrap text-[10px] text-slate-300 font-light">
@@ -158,7 +158,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView }
                 <span className="text-[9px] font-bold text-white bg-rose-600 rounded px-1 leading-4">{toPersianDigits(priceBreakdown.discountPercent)}٪</span>
               </> : (isFixed ? 'قیمت ثابت' : 'قیمت روز')}
             </span>
-            <span className="text-[11px] sm:text-base font-bold text-white gold-gradient-text whitespace-nowrap tracking-tight group-hover:brightness-115 transition-all">
+            <span className={`${finalPrice >= 10_000_000_000 ? 'text-[8px] sm:text-xs' : finalPrice >= 1_000_000_000 ? 'text-[9px] sm:text-sm' : 'text-[11px] sm:text-base'} font-bold text-white gold-gradient-text whitespace-nowrap tracking-tight group-hover:brightness-115 transition-all`}>
               {priceReady ? `${hasWeightOptions ? 'از ' : ''}${formatToman(finalPrice)}` : isTokeniko ? 'قیمت شمش در دسترس نیست' : 'در حال دریافت نرخ...'}
             </span>
           </div>

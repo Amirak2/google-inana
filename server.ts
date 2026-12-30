@@ -987,11 +987,17 @@ app.get('/api/gold-history', async (req: Request, res: Response) => {
 const tokenikoSnapshot = () => getTokenikoSnapshot(env.tokenikoFetch || globalThis.fetch, tokenikoRelayUrl(env.TOKENIKO_RELAY_URL));
 const usesTokeniko = (product: Product) => product.pricingMode === 'tokeniko' || collections.priceSourceFor(product.collection) === 'tokeniko';
 
+// A product may sell one of Tokeniko's bars or its silver granules (ساچمه).
+const tokenikoItem = (snapshot: Awaited<ReturnType<typeof tokenikoSnapshot>> | undefined, id: unknown) => {
+  const key = String(id).toLowerCase();
+  return snapshot?.bars.get(key) ?? snapshot?.granules.get(key);
+};
+
 function pricedProduct(product: Product, snapshot?: Awaited<ReturnType<typeof tokenikoSnapshot>>): Product {
   if (!usesTokeniko(product)) return product;
   const belongs = collections.priceSourceFor(product.collection) === 'tokeniko';
   const bar = belongs && product.pricingMode === 'tokeniko' && product.tokenikoId
-    ? snapshot?.bars.get(product.tokenikoId) : undefined;
+    ? tokenikoItem(snapshot, product.tokenikoId) : undefined;
   return {
     ...product,
     pricingMode: 'tokeniko',
@@ -1122,7 +1128,7 @@ app.get('/api/admin/tokeniko/bars', requireAdminAuth, async (_req: Authenticated
     res.status(503).json({ error: `فهرست قیمت توکنیکو در دسترس نیست. ${snapshot.error || ''} چند ثانیه دیگر دوباره تلاش کنید.`.replace(/\s+/g, ' ') });
     return;
   }
-  res.json([...snapshot.bars.values()].map(bar => {
+  res.json([...snapshot.bars.values(), ...snapshot.granules.values()].map(bar => {
     const tokenikoQuote = { priceRial: bar.priceRial, expiresAt: snapshot.expiresAt };
     return {
       id: bar.id, title: bar.title, metal: bar.metal, grams: bar.grams, fineness: bar.fineness, tokenikoQuote,
@@ -1152,7 +1158,7 @@ app.post('/api/admin/products', requireAdminAuth, async (req: AuthenticatedReque
     return;
   }
   const snapshot = mode === 'tokeniko' ? await tokenikoSnapshot() : undefined;
-  const bar = snapshot?.bars.get(String(req.body.tokenikoId).toLowerCase());
+  const bar = tokenikoItem(snapshot, req.body.tokenikoId);
   if (mode === 'tokeniko' && !bar) { res.status(400).json({ error: 'شناسهٔ شمش در فهرست قیمت توکنیکو پیدا نشد. فهرست را تازه کنید.' }); return; }
   const isFixedPrice = mode === 'fixed';
   const pearlPriceVal = validateInteger(req.body.pearlPrice ?? 0, 'قیمت ثابت مروارید', 0, 1_000_000_000);
@@ -1270,7 +1276,7 @@ app.put('/api/admin/products/:id', requireAdminAuth, async (req: AuthenticatedRe
     return;
   }
   const snapshot = nextPricingMode === 'tokeniko' ? await tokenikoSnapshot() : undefined;
-  const bar = snapshot?.bars.get(String(nextSourceId).toLowerCase());
+  const bar = tokenikoItem(snapshot, nextSourceId);
   if (nextPricingMode === 'tokeniko' && !bar && (productsList[index].pricingMode !== 'tokeniko' || nextSourceId !== productsList[index].tokenikoId)) {
     res.status(400).json({ error: 'شناسهٔ شمش در فهرست قیمت توکنیکو پیدا نشد. فهرست را تازه کنید.' }); return;
   }
