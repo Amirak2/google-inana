@@ -1,16 +1,22 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import sharp from 'sharp';
+import { createAuthStore } from '../server/authStore.ts';
 import { Store } from '../server/storage.ts';
 import { createApp } from '../server.ts';
 import { BULLION_PRODUCTS } from '../src/data/seedData.ts';
 
 const [kitty] = BULLION_PRODUCTS;
-const silver = BULLION_PRODUCTS.filter(bar => bar.category === 'شمش نقره');
-assert.equal(BULLION_PRODUCTS.length, 18);
+const silver = BULLION_PRODUCTS.filter(bar => bar.id.includes('kids-silver'));
+const granules = BULLION_PRODUCTS.filter(bar => bar.title.startsWith('ساچمه'));
+const soldOut = BULLION_PRODUCTS.filter(bar => bar.stock === 0).map(bar => bar.id.replace('inana-bullion-zioto-', ''));
+assert.equal(BULLION_PRODUCTS.length, 59);
 assert.equal(silver.length, 12);
-for (const field of ['id', 'title', 'sku', 'slug', 'tokenikoId']) assert.equal(new Set(BULLION_PRODUCTS.map(bar => bar[field])).size, 18, `${field} is unique`);
+assert.equal(granules.length, 3);
+assert.deepEqual(soldOut, ['gold-250g', 'gold-500g', 'gold-1000g', 'plus-1g'], 'only what the maker shows as sold out');
+for (const field of ['id', 'title', 'sku', 'slug', 'tokenikoId']) assert.equal(new Set(BULLION_PRODUCTS.map(bar => bar[field])).size, 59, `${field} is unique`);
 for (const bar of BULLION_PRODUCTS) {
-  assert.equal(bar.stock, 200);
+  assert.ok(bar.stock === 200 || bar.stock === 0);
   assert.ok(bar.description.length <= 2000);
   for (const image of bar.images) assert.ok(existsSync(`product-media${image.replace('/products', '')}`), image);
 }
@@ -22,7 +28,7 @@ for (const id of ['6582264e-0f83-41dd-a258-21e87a3e9717', '95b95ab1-08c1-4fb6-8b
 
 const feed = { ErrorCode: 200, Model: BULLION_PRODUCTS.map(bar => {
   const gold = bar.category === 'شمش طلا';
-  return { Id: bar.tokenikoId, Title: bar.title, Grams: bar.weight, CaratValue: gold ? 995 : 999.9, MaterialType: gold ? 1 : 2, AppearanceType: 2, SellPrice: gold ? 41_200_000 : 17_490_000 };
+  return { Id: bar.tokenikoId, Title: bar.title, Grams: bar.weight, CaratValue: Number.parseFloat(bar.purity), MaterialType: gold ? 1 : 2, AppearanceType: granules.includes(bar) ? 1 : 2, SellPrice: bar.id.endsWith('zioto-gold-100g') ? 33_867_110_000 : gold ? 41_200_000 : 17_490_000 };
 }) };
 const env = { NODE_ENV: 'test', SESSION_SECRET: 'isolated-bullion-seed-test-secret-longer-than-32', tokenikoFetch: async () => Response.json(feed) };
 const addCollection = store => store.set('collections', 'col-bullion', { id: 'col-bullion', name: 'INANA BULLION', titleFa: 'شمش‌ها', priceSource: 'tokeniko', coverImage: '/x.png', sortOrder: 90 });
@@ -36,10 +42,37 @@ addCollection(store);
 const app = createApp(store, env);
 const list = await (await app.fetch(new Request('http://localhost/api/products'))).json();
 const shown = id => list.find(product => product.id === id);
-assert.equal(seeded(store).length, 18);
+assert.equal(seeded(store).length, 59);
+for (const bar of BULLION_PRODUCTS) assert.ok(shown(bar.id).calculatedPrice > 0, `${bar.title} has a price`);
 assert.equal(shown(kitty.id).calculatedPrice, 4_408_000, 'Tokeniko price plus 7 percent');
 assert.ok(Math.abs(shown(silver[0].id).calculatedPrice - 1_871_430) <= 1_000, String(shown(silver[0].id).calculatedPrice));
 assert.equal(shown(kitty.id).availableStock, 200);
+
+// Granules and very expensive bars can really be ordered, and the admin can edit a granule product.
+{
+  const admin = [...store.map('users').values()].find(user => user.role === 'admin');
+  const token = createAuthStore(store, env).createSessionToken(admin);
+  const call = async (path, method, body) => {
+    const response = await app.fetch(new Request(`http://localhost${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }));
+    return { status: response.status, body: await response.json() };
+  };
+  const items = [{ productId: 'inana-bullion-zioto-gold-100g', quantity: 4 }, { productId: granules[0].id, quantity: 2 }];
+  const quote = await call('/api/orders/quote', 'POST', { items });
+  assert.equal(quote.status, 200, JSON.stringify(quote.body));
+  assert.equal(quote.body.totalPrice, 4 * shown(items[0].productId).calculatedPrice + 2 * shown(granules[0].id).calculatedPrice);
+  assert.ok(quote.body.totalPrice > 14_000_000_000);
+  const png = await sharp({ create: { width: 128, height: 128, channels: 3, background: '#fff' } }).png().toBuffer();
+  const order = await call('/api/orders', 'POST', { items, quoteId: quote.body.quoteId, customerName: 'مشتری آزمایشی', customerPhone: '09120000001',
+    customerAddress: 'تهران، نشانی آزمایشی پلاک یک', paymentMethod: 'card_to_card', paymentReceiptImage: 'data:image/png;base64,' + png.toString('base64') });
+  assert.equal(order.status, 201, JSON.stringify(order.body));
+  assert.equal(order.body.order.totalPrice, quote.body.totalPrice);
+  const none = await call('/api/orders/quote', 'POST', { items: [{ productId: 'inana-bullion-zioto-gold-1000g', quantity: 1 }] });
+  assert.ok(none.status >= 400, 'a sold-out bar cannot be ordered');
+  const edited = await call(`/api/admin/products/${granules[0].id}`, 'PUT', { description: 'ویرایش آزمایشی', tokenikoId: granules[0].tokenikoId });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  assert.equal(edited.body.calculatedPrice, shown(granules[0].id).calculatedPrice);
+}
 
 // Later edits and deletion by the admin are kept.
 store.set('products', kitty.id, { ...store.get('products', kitty.id), stock: 3 });
@@ -55,5 +88,5 @@ addCollection(own);
 own.set('products', 'admin-bar', { ...kitty, id: 'admin-bar' });
 createApp(own, env);
 assert.equal(own.get('products', kitty.id), undefined);
-assert.equal(seeded(own).length, 17);
-console.log('PASS: 18 Zioto Kids bars are added once at the right price, never twice, and later admin changes are kept.');
+assert.equal(seeded(own).length, 58);
+console.log('PASS: 59 Zioto products are added once at the right price, never twice, and later admin changes are kept.');
