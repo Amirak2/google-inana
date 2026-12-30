@@ -144,7 +144,7 @@ export interface Order {
   inventoryHoldExpiredAt?: string;
   idempotencyKey?: string;
   quoteId?: string;
-  paymentMethod?: 'card_to_card' | 'online' | 'cash';
+  paymentMethod?: 'card_to_card' | 'online' | 'cash' | 'digipay';
   paymentTrackingNumber?: string; // اختیاری - شماره پیگیری یا ارجاع تراکنش
   paymentReceiptImage?: string; // تصویر فیش واریز کارت به کارت
   paymentDate?: string;

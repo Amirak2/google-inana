@@ -2517,11 +2517,11 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                                 <div className="flex items-center gap-2">
                                   <CreditCard className="w-4 h-4 text-[#D4AF37]" />
                                   <span className="font-bold text-white text-xs sm:text-sm">
-                                    اطلاعات پرداخت کارت به کارت
+                                    {ord.paymentMethod === 'digipay' ? 'اطلاعات پرداخت دیجی‌پی' : 'اطلاعات پرداخت کارت به کارت'}
                                   </span>
                                 </div>
                                 <span className="text-[11px] text-[#D4AF37] bg-[#D4AF37]/10 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/20">
-                                  شتاب بانکی
+                                  {ord.paymentMethod === 'digipay' ? 'دیجی‌پی' : 'شتاب بانکی'}
                                 </span>
                               </div>
 

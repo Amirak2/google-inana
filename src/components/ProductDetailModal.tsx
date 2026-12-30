@@ -229,6 +229,21 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
                 </div>
               </div>
 
+              {/* Features List */}
+              {featuresWithoutLock(product).length > 0 && (
+                <div className="mb-6">
+                  <span className="text-base font-bold text-white block mb-3">ویژگی‌ها و مزایا:</span>
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-[15px] leading-relaxed text-slate-200">
+                    {featuresWithoutLock(product).map((f, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4AF37]" />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {/* Description */}
               <p className="text-sm text-slate-300 leading-relaxed mb-6 font-light whitespace-pre-line">
                 {descriptionText(product.description)}
@@ -248,21 +263,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
                     ))}
                   </div>
                 </fieldset>
-              )}
-
-              {/* Features List */}
-              {featuresWithoutLock(product).length > 0 && (
-                <div className="mb-6">
-                  <span className="text-xs font-bold text-white block mb-2">ویژگی‌ها و مزایا:</span>
-                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
-                    {featuresWithoutLock(product).map((f, idx) => (
-                      <li key={idx} className="flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37]" />
-                        <span>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
               )}
 
             </div>

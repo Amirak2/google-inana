@@ -103,6 +103,7 @@ export function createAccounting(store: Store) {
     sale.costsLocked = sale.items.every(line => lineCost(line) !== null || lineGoldCost(line) !== null && (line.overrideGoldPurchase || line.allocations.some(layer => layer.unitGoldCost !== undefined)));
   }
   function syncSiteReceipt(order: Order, sale: AccountingSale) {
+    // DigiPay pays the shop later and less its fee, so the admin records that receipt by hand.
     if (sale.channel !== 'site' || order.id.startsWith('instagram-') || order.paymentReviewRequired
       || (!isApprovedOrderStatus(order.status) && normalizeOrderStatus(order.status) !== 'تکمیل شده')
       || !['card_to_card', 'online'].includes(order.paymentMethod || '')) return;
