@@ -1415,6 +1415,8 @@ const ZIOTO_RANGE: ZiotoItem[] = [
   { kind: 'ziboko', key: 'ziboko-dey', label: 'دی', grams: 31.1, tokenikoId: '47e6dce0-6d34-4562-89ea-2bc090269850', photos: 3, stock: 200, story: 'رستم و اکوان دیو' },
   { kind: 'ziboko', key: 'ziboko-bahman', label: 'بهمن', grams: 31.1, tokenikoId: '08e1121e-8079-4e6c-b090-6b7ac2fff9a5', photos: 3, stock: 200, story: 'تسخیر دژ بهمن' },
   { kind: 'ziboko', key: 'ziboko-esfand', label: 'اسفند', grams: 31.1, tokenikoId: '157dcb8e-89c7-4dd0-a6a1-f1d0eb1afb51', photos: 3, stock: 200, story: 'نبرد رستم و اسفندیار' },
+  { kind: 'silver', key: 'silver-0-5g', label: 'نیم گرمی', grams: 0.5, tokenikoId: '59c7591a-fcea-41b9-86fe-da146f9e9fa4', photos: 2, stock: 200 },
+  { kind: 'silver', key: 'silver-1g', label: '1 گرمی', grams: 1, tokenikoId: '8d36388e-abf2-488f-9597-8b8683007b21', photos: 2, stock: 200 },
 ];
 
 const ZIOTO_PRODUCTS: Product[] = ZIOTO_RANGE.map(({ kind, key, label, grams, tokenikoId, photos, stock, story }, index) => {
@@ -1478,7 +1480,104 @@ const ZIOTO_PRODUCTS: Product[] = ZIOTO_RANGE.map(({ kind, key, label, grams, to
   };
 });
 
-export const BULLION_PRODUCTS: Product[] = [...ZIOTO_KIDS_PRODUCTS, ...ZIOTO_PRODUCTS];
+// Tokeniko's own bars. Only products with a live price and their own photos; the three that Tokeniko itself sells
+// by phone only start at 0. Its jewellery has no price in the feed and its gift cards are codes for its own app.
+type TokenikoItem = { kind: 'gold' | 'gold-cast' | 'ellipse' | 'pack' | 'silver' | 'silver-cast' | 'granules'; key: string; label: string; grams: number; tokenikoId: string; photos: number; stock: number; dimensions: string };
+const TOKENIKO_RANGE: TokenikoItem[] = [
+  { kind: 'gold', key: 'gold-0-5g', label: 'نیم گرمی', grams: 0.5, tokenikoId: 'f4392eb6-f70f-41b2-8255-99b9a776291c', photos: 2, stock: 200, dimensions: '11.5 × 19 × 0.13 میلی‌متر' },
+  { kind: 'gold', key: 'gold-1g', label: '1 گرمی', grams: 1, tokenikoId: '74f9c6f5-a237-40a0-8427-c9c2923697d1', photos: 2, stock: 200, dimensions: '11.5 × 19 × 0.25 میلی‌متر' },
+  { kind: 'gold', key: 'gold-2-5g', label: '2.5 گرمی', grams: 2.5, tokenikoId: '3fe5725e-1ad2-4789-935c-d81efd6179f4', photos: 2, stock: 200, dimensions: '14 × 23.2 × 0.5 میلی‌متر' },
+  { kind: 'gold', key: 'gold-5g', label: '5 گرمی', grams: 5, tokenikoId: '69786342-0c8c-45c4-b78b-f5ca2a5b4d88', photos: 2, stock: 200, dimensions: '15.7 × 26 × 0.66 میلی‌متر' },
+  { kind: 'gold', key: 'gold-10g', label: '10 گرمی', grams: 10, tokenikoId: 'b2a3164b-1bc8-400a-8679-459aa2b061eb', photos: 2, stock: 200, dimensions: '19 × 32 × 0.87 میلی‌متر' },
+  { kind: 'gold', key: 'gold-20g', label: '20 گرمی', grams: 20, tokenikoId: 'e3d0d38c-ef6e-4c17-89ee-a64ba1229225', photos: 2, stock: 200, dimensions: '24 × 41 × 1.08 میلی‌متر' },
+  { kind: 'gold', key: 'gold-1oz', label: '1 اونسی', grams: 31.1, tokenikoId: '9110e250-6abb-404b-ae42-67e760c76327', photos: 2, stock: 200, dimensions: '30.4 × 51 × 1.06 میلی‌متر' },
+  { kind: 'gold', key: 'gold-50g', label: '50 گرمی', grams: 50, tokenikoId: 'c25df4b4-52bf-48ec-9560-ff21865334c9', photos: 2, stock: 200, dimensions: '30.4 × 51 × 1.7 میلی‌متر' },
+  { kind: 'gold', key: 'gold-100g', label: '100 گرمی', grams: 100, tokenikoId: 'e0fbf339-2ebc-49e5-8153-ee4ff27f27b5', photos: 2, stock: 200, dimensions: '30.4 × 51 × 3.4 میلی‌متر' },
+  { kind: 'gold-cast', key: 'gold-250g', label: '250 گرمی', grams: 250, tokenikoId: '298a08ee-92d9-41bb-97f4-8fc1fe37f3ad', photos: 1, stock: 0, dimensions: 'استاندارد' },
+  { kind: 'gold-cast', key: 'gold-500g', label: '500 گرمی', grams: 500, tokenikoId: 'ea4b1d6c-ccd1-493d-808c-7c77a01ba54f', photos: 1, stock: 0, dimensions: 'استاندارد' },
+  { kind: 'gold-cast', key: 'gold-1000g', label: '1 کیلوگرمی', grams: 1000, tokenikoId: '727a37a7-1a14-4a15-8f33-3f3e1e40284e', photos: 1, stock: 0, dimensions: 'استاندارد' },
+  { kind: 'ellipse', key: 'gold-ellipse-0-5g', label: 'نیم گرمی', grams: 0.5, tokenikoId: '5b63897a-40cc-425c-bd80-bda1b02be3af', photos: 2, stock: 200, dimensions: 'استاندارد' },
+  { kind: 'ellipse', key: 'gold-ellipse-1g', label: '1 گرمی', grams: 1, tokenikoId: '482f1e52-3489-449a-8929-e8eb50f19e80', photos: 2, stock: 200, dimensions: 'استاندارد' },
+  { kind: 'pack', key: 'gold-pack-0-5g', label: 'نیم گرمی', grams: 5, tokenikoId: '0d135b81-4430-4c4e-b500-d3f63a29d6dd', photos: 2, stock: 200, dimensions: 'استاندارد' },
+  { kind: 'pack', key: 'gold-pack-1g', label: '1 گرمی', grams: 10, tokenikoId: '8b967909-0349-437c-82fc-2ea0302f39e1', photos: 2, stock: 200, dimensions: 'استاندارد' },
+  { kind: 'silver', key: 'silver-10g', label: '10 گرمی', grams: 10, tokenikoId: 'd83fe935-b60e-441c-9f2a-fd34ddbe4d77', photos: 2, stock: 200, dimensions: '27 × 47 × 0.87 میلی‌متر' },
+  { kind: 'silver', key: 'silver-20g', label: '20 گرمی', grams: 20, tokenikoId: 'fef19832-34c4-4200-ba99-f3f16482fa84', photos: 2, stock: 200, dimensions: '27 × 47 × 1.72 میلی‌متر' },
+  { kind: 'silver', key: 'silver-1oz', label: '1 اونسی', grams: 31.1, tokenikoId: '9d743875-94d1-49c2-8411-f1a46d2c27b2', photos: 2, stock: 200, dimensions: '27 × 47 × 2.67 میلی‌متر' },
+  { kind: 'silver', key: 'silver-50g', label: '50 گرمی', grams: 50, tokenikoId: '148d4f0d-b761-498a-9cb6-1999bcf9dd05', photos: 2, stock: 200, dimensions: '30.4 × 51 × 3.52 میلی‌متر' },
+  { kind: 'silver', key: 'silver-100g', label: '100 گرمی', grams: 100, tokenikoId: '1763caa9-6f2b-410d-8119-5f1c7a2d1133', photos: 2, stock: 200, dimensions: '30.4 × 51 × 7.02 میلی‌متر' },
+  { kind: 'silver-cast', key: 'silver-250g', label: '250 گرمی', grams: 250, tokenikoId: 'e77e05a7-867d-4fa7-8c05-8ebe375ac106', photos: 1, stock: 200, dimensions: 'استاندارد' },
+  { kind: 'silver-cast', key: 'silver-500g', label: '500 گرمی', grams: 500, tokenikoId: 'e23620e5-bd71-4ce2-bb6c-d58581d21266', photos: 1, stock: 200, dimensions: 'استاندارد' },
+  { kind: 'silver-cast', key: 'silver-1000g', label: '1 کیلوگرمی', grams: 1000, tokenikoId: '387ebd82-31dd-4423-9ea8-52efa2d7c64a', photos: 1, stock: 200, dimensions: 'استاندارد' },
+  { kind: 'silver-cast', key: 'silver-100oz', label: '100 اونسی', grams: 3110, tokenikoId: 'e046cd99-b107-40fc-aa5b-c371f224cd49', photos: 1, stock: 200, dimensions: 'استاندارد' },
+  { kind: 'granules', key: 'granules-1oz', label: '1 اونسی', grams: 31.1, tokenikoId: '9d743875-94d1-49c2-8411-f1a46d2c27b3', photos: 3, stock: 200, dimensions: '40 × 62 × 5 میلی‌متر' },
+  { kind: 'granules', key: 'granules-2oz', label: '2 اونسی', grams: 62.2, tokenikoId: '54f1ce73-296e-4051-bb2e-75e0cb14fa2f', photos: 3, stock: 200, dimensions: '40 × 62 × 8 میلی‌متر' },
+  { kind: 'granules', key: 'granules-3oz', label: '3 اونسی', grams: 93.3, tokenikoId: 'dc90ea05-391b-45c8-9a1c-d9cf4cce6c46', photos: 3, stock: 200, dimensions: '40 × 62 × 10 میلی‌متر' },
+  { kind: 'granules', key: 'granules-4oz', label: '4 اونسی', grams: 124.4, tokenikoId: '8fcd8182-8ce2-476b-b6ee-d08dc9a9b5cc', photos: 3, stock: 200, dimensions: '40 × 62 × 12 میلی‌متر' },
+  { kind: 'granules', key: 'granules-5oz', label: '5 اونسی', grams: 155.5, tokenikoId: '69461da7-67f9-4062-bef7-874fd36bfc65', photos: 3, stock: 200, dimensions: '40 × 62 × 15 میلی‌متر' },
+];
+
+const TOKENIKO_PRODUCTS: Product[] = TOKENIKO_RANGE.map(({ kind, key, label, grams, tokenikoId, photos, stock, dimensions }, index) => {
+  const gold = kind === 'gold' || kind === 'gold-cast' || kind === 'ellipse' || kind === 'pack';
+  const cast = kind === 'gold-cast' || kind === 'silver-cast';
+  const minted = kind === 'gold' || kind === 'silver';
+  const purity = gold ? '995' : '999.9';
+  const metal = gold ? 'طلای 24 عیار' : 'نقره';
+  const title = kind === 'pack' ? `شمش طلا سیمکارتی 10 عددی ${label} توکنیکو`
+    : `${kind === 'granules' ? 'ساچمه نقره' : gold ? 'شمش طلا' : 'شمش نقره'} ${label}${kind === 'ellipse' ? ' طرح الیپس' : ''} توکنیکو`;
+  const weightText = `${grams} گرم${/اونس/.test(label) ? ` (${label.replace('ی', '')})` : ''}`;
+  const opening = kind === 'pack' ? `${title}، ده شمش ${label} جدا از هم در یک بسته است. هر شمش را می‌توانید جداگانه هدیه بدهید یا بفروشید.`
+    : kind === 'ellipse' ? `${title}، ${metal} با خلوص ${purity} در بسته‌بندی بیضی‌شکل و جمع‌وجور است و با جعبهٔ کادویی عرضه می‌شود.`
+      : kind === 'granules' ? `${title}، نقرهٔ خالص به شکل دانه‌های ریز است که در بسته‌بندی وکیوم و ضدجعل عرضه می‌شود.`
+        : `${title}، ${metal} با خلوص ${purity} و وزن ${weightText} است${minted ? ' و در بسته‌بندی وکیوم و ضدجعل عرضه می‌شود' : ''}.`;
+  return {
+    id: `inana-bullion-tokeniko-${key}`,
+    title,
+    slug: title.replace(/\s+/g, '-'),
+    category: gold ? 'شمش طلا' : 'شمش نقره',
+    collection: BULLION_COLLECTION,
+    pricingMode: 'tokeniko',
+    tokenikoId,
+    tokenikoMarkupPercent: 7,
+    pearlPrice: 0,
+    weight: grams,
+    purity: `${purity} از ۱۰۰۰`,
+    customMakingChargePercent: 0,
+    customProfitPercent: null,
+    additionalCost: 0,
+    stoneCost: 0,
+    discountPercent: 0,
+    images: Array.from({ length: photos }, (_, photo) => `/products/pearls/tokeniko-${key}-${photo + 1}.jpeg`),
+    description: [
+      opening,
+      'مهم‌ترین ویژگی‌های این محصول عبارت‌اند از:',
+      ...[
+        `${kind === 'pack' ? 'در مجموع ' : ''}${weightText} ${metal} با خلوص ${purity}`,
+        ...(kind === 'pack' ? [`10 شمش ${label} جداشدنی در یک بسته‌بندی ضدجعل`] : []),
+        ...(minted ? ['ضرب دورویه با هولوگرام و هایلایت ضربی'] : []),
+        ...(kind === 'silver-cast' && grams <= 1000 ? ['تولید به روش ریخته‌گری (کستینگ)'] : []),
+        ...(cast ? ['دارای نشان تاییدیه آزمایشگاهی (ASSAYER) و شماره سریال اختصاصی'] : []),
+        ...(kind === 'silver-cast' && grams <= 1000 ? [] : ['امکان بررسی اصالت با اسکن QR code']),
+        'دارای تاییدیه اتحادیه طلا و جواهر ایران و اتحادیه جهانی IPMI',
+        ...(kind === 'ellipse' ? ['همراه با جعبه کادویی'] : []),
+        'ضمانت بازخرید به نرخ روز',
+      ].map(line => `•       ${line}`),
+    ].join('\n\n'),
+    features: [
+      cast ? 'نشان آزمایشگاهی ASSAYER و شماره سریال اختصاصی روی شمش.' : 'بسته‌بندی امنیتی و ضدجعل با QR Code برای بررسی اصالت.',
+      'تأییدیه‌های معتبر: اتحادیه طلا و جواهر ایران و اتحادیه جهانی (IPMI).',
+      'ضمانت بازخرید به نرخ روز.',
+    ],
+    dimensions,
+    sku: `INA-T-${key.toUpperCase()}`,
+    stock,
+    isNewArrival: true,
+    isBestSeller: false,
+    isFeatured: true,
+    createdAt: new Date(Date.UTC(2026, 7, 31, 12) - index * 60_000).toISOString(),
+  };
+});
+
+export const BULLION_PRODUCTS: Product[] = [...ZIOTO_KIDS_PRODUCTS, ...ZIOTO_PRODUCTS, ...TOKENIKO_PRODUCTS];
 
 export const INITIAL_PRODUCTS: Product[] = [
   ...UNCOLLECTED_GOLD_PRODUCTS,
