@@ -27,6 +27,8 @@ import {
   User,
   Edit2,
   MapPin,
+  Wallet,
+  ExternalLink,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGoldStore } from '../context/GoldStoreContext';
@@ -37,6 +39,7 @@ import type { Product } from '../types';
 import { Order } from '../types';
 import { getAuthHeaders } from '../utils/authHelper';
 import { sizedImage } from '../utils/productImages';
+import { DIGIPAY_URL, digipayAllowed, digipayRial } from '../utils/digipay';
 import { LOCK_COLORS, defaultLockColor, offersLockColor } from '../utils/lockColor';
 
 const generateIdempotencyKey = () =>
@@ -74,7 +77,6 @@ const AccountCartDrawer: React.FC = () => {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
-  const [contactMethod, setContactMethod] = useState<'telegram' | 'phone' | 'sms'>('telegram');
   const [notes, setNotes] = useState('');
   const [paymentTrackingNumber, setPaymentTrackingNumber] = useState('');
   const [paymentReceiptImage, setPaymentReceiptImage] = useState<string | null>(null);
@@ -84,6 +86,8 @@ const AccountCartDrawer: React.FC = () => {
   const [copiedCard, setCopiedCard] = useState(false);
   const [copiedSheba, setCopiedSheba] = useState(false);
   const [copiedAmount, setCopiedAmount] = useState(false);
+  const [copiedRial, setCopiedRial] = useState(false);
+  const [paidWith, setPaidWith] = useState<'card_to_card' | 'digipay'>('card_to_card');
   const [previewReceiptModal, setPreviewReceiptModal] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -211,6 +215,22 @@ const AccountCartDrawer: React.FC = () => {
       effectiveMakingCharge: breakdown.effectiveMakingChargePercent,
     };
   });
+
+  const offersDigipay = digipayAllowed(cart.map(item => item.product));
+  const payingWithDigipay = offersDigipay && paidWith === 'digipay';
+  const payableAmount = activeQuote ? activeQuote.totalPrice : subtotalPrice;
+
+  const copyAmount = () => {
+    navigator.clipboard?.writeText(payableAmount.toString());
+    setCopiedAmount(true);
+    setTimeout(() => setCopiedAmount(false), 2000);
+  };
+
+  const copyRialAmount = () => {
+    navigator.clipboard?.writeText(digipayRial(payableAmount).toString());
+    setCopiedRial(true);
+    setTimeout(() => setCopiedRial(false), 2000);
+  };
 
   const copyCardNumber = () => {
     const card = settings.bankCardNumber || '۶۰۳۷-۹۹۱۸-۴۲۱۰-۸۸۷۶';
@@ -395,9 +415,9 @@ const AccountCartDrawer: React.FC = () => {
         customerName: customerName.trim(),
         customerPhone: normalizedPhone,
         customerAddress: customerAddress.trim(),
-        contactMethod,
+        contactMethod: 'phone',
         notes: notes.trim(),
-        paymentMethod: 'card_to_card',
+        paymentMethod: payingWithDigipay ? 'digipay' : 'card_to_card',
         paymentTrackingNumber: paymentTrackingNumber.trim(),
         paymentReceiptImage: paymentReceiptImage || '',
         quoteId: activeQuote?.quoteId,
@@ -427,6 +447,7 @@ const AccountCartDrawer: React.FC = () => {
         setConfirmedOrder(createdOrder);
         window.dispatchEvent(new window.Event('inana:notifications-refresh'));
         setCheckoutStep('success');
+        setPaidWith('card_to_card');
         clearCart();
         refreshProducts();
         setNetworkErrorOccurred(false);
@@ -791,16 +812,6 @@ const AccountCartDrawer: React.FC = () => {
                   </div>
                 )}
 
-                <div className="p-3 bg-[#13254A]/60 border border-slate-700/70 rounded-2xl space-y-1 text-slate-300">
-                  <div className="flex items-center gap-1.5 text-white font-bold text-xs">
-                    <User className="w-4 h-4 text-[#D4AF37]" />
-                    <span>مشخصات خریدار و تحویل‌گیرنده سفارش</span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    لطفاً اطلاعات خود را وارد فرمایید؛ پس از ثبت، مستقیماً به صفحه پرداخت کارت به کارت منتقل می‌شوید.
-                  </p>
-                </div>
-
                 <div>
                   <label className="block text-slate-200 font-semibold mb-1">
                     نام و نام خانوادگی خریدار: *
@@ -847,33 +858,6 @@ const AccountCartDrawer: React.FC = () => {
                     className="w-full bg-[#13254A] border border-slate-600 focus:border-[#D4AF37] rounded-xl px-3.5 py-2 text-white outline-none resize-none"
                   />
                 </div>
-
-                <fieldset>
-                  <legend className="block text-slate-200 font-semibold mb-2">
-                    روش ترجیحی هماهنگی سفارش:
-                  </legend>
-                  <div className="grid grid-cols-3 gap-2">
-                    {([
-                      ['phone', 'تماس تلفنی'],
-                      ['sms', 'پیامک'],
-                      ['telegram', 'تلگرام'],
-                    ] as const).map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() => setContactMethod(value)}
-                        className={`rounded-xl border px-2 py-2.5 text-[11px] font-semibold transition-colors ${
-                          contactMethod === value
-                            ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#F5E8C7]'
-                            : 'border-slate-700 bg-[#0A1324] text-slate-400 hover:text-white'
-                        }`}
-                        aria-pressed={contactMethod === value}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
 
                 <div>
                   <label className="block text-slate-200 font-semibold mb-1">
@@ -1022,7 +1006,7 @@ const AccountCartDrawer: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-white font-bold text-xs sm:text-sm">
                       <CreditCard className="w-4 h-4 text-[#D4AF37]" />
-                      <span>پرداخت از طریق کارت به کارت شتاب</span>
+                      <span>پرداخت از طریق کارت به کارت</span>
                     </div>
                     <span className="text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full font-medium">
                       تأیید در پنل مدیریت
@@ -1036,9 +1020,6 @@ const AccountCartDrawer: React.FC = () => {
                     <div className="flex items-center justify-between mb-3 text-slate-300">
                       <span className="font-bold text-[#F5E8C7]">
                         {settings.bankName || 'بانک ملی ایران (شعبه تجریش)'}
-                      </span>
-                      <span className="text-[10px] text-[#D4AF37] border border-[#D4AF37]/40 px-2 py-0.5 rounded-md bg-[#D4AF37]/5">
-                        حساب رسمی اینانا
                       </span>
                     </div>
 
@@ -1094,16 +1075,11 @@ const AccountCartDrawer: React.FC = () => {
                         <span className="text-[#D4AF37]">مبلغ دقیق قابل انتقال:</span>
                         <div className="flex items-center gap-1.5">
                           <span className="text-white text-sm sm:text-base gold-gradient-text">
-                            {formatToman(activeQuote ? activeQuote.totalPrice : subtotalPrice)}
+                            {formatToman(payableAmount)}
                           </span>
                           <button
                             type="button"
-                            onClick={() => {
-                              const amount = (activeQuote ? activeQuote.totalPrice : subtotalPrice).toString();
-                              navigator.clipboard?.writeText(amount);
-                              setCopiedAmount(true);
-                              setTimeout(() => setCopiedAmount(false), 2000);
-                            }}
+                            onClick={copyAmount}
                             className="text-[#D4AF37] hover:text-white p-1 text-[10px] bg-slate-800/80 rounded border border-[#D4AF37]/30 flex items-center gap-1 cursor-pointer"
                             title="کپی مبلغ جهت واریز"
                           >
@@ -1115,12 +1091,50 @@ const AccountCartDrawer: React.FC = () => {
                     </div>
                   </div>
 
+                  {/* DigiPay: the customer enters the full amount there, then uploads its receipt below */}
+                  {offersDigipay && (
+                    <div className={`rounded-2xl border p-4 space-y-3 text-xs ${payingWithDigipay ? 'border-[#D4AF37] bg-[#D4AF37]/10' : 'border-[#D4AF37]/40 bg-[#0A1324]'}`}>
+                      <div className="flex items-center gap-2 text-sm font-bold text-white">
+                        <Wallet className="w-4 h-4 shrink-0 text-[#D4AF37]" />
+                        <span>پرداخت قسطی با دیجی‌پی</span>
+                      </div>
+                      <p className="leading-relaxed text-slate-300">
+                        در صفحهٔ دیجی‌پی کل مبلغ سفارش را به ریال وارد کنید؛ روش پرداخت را همان‌جا انتخاب می‌کنید. بعد از پرداخت، از فیش دیجی‌پی عکس (اسکرین‌شات) بگیرید، به همین صفحه برگردید و آن را بارگذاری کنید. پس از بررسی فیش، پرداخت شما تأیید می‌شود.
+                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400">کل مبلغ به ریال:</span>
+                        <div className="flex items-center gap-1.5">
+                          <strong className="text-sm text-white">{toPersianDigits(digipayRial(payableAmount).toLocaleString('en-US'))} ریال</strong>
+                          <button type="button" onClick={copyRialAmount} title="کپی مبلغ به ریال برای دیجی‌پی"
+                            className="flex items-center gap-1 rounded border border-[#D4AF37]/30 bg-slate-800/80 p-1 text-[10px] text-[#D4AF37] cursor-pointer">
+                            {copiedRial ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                            <span>{copiedRial ? 'کپی شد' : 'کپی مبلغ'}</span>
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-400">معادل {formatToman(payableAmount)}</p>
+                      <a href={DIGIPAY_URL} target="_blank" rel="noreferrer" onClick={() => setPaidWith('digipay')}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#D4AF37] py-3 text-xs font-bold text-[#D4AF37] transition-colors hover:bg-[#D4AF37]/10">
+                        <span>رفتن به صفحهٔ پرداخت دیجی‌پی</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                      {payingWithDigipay && (
+                        <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D4AF37]/30 pt-2 text-[11px]">
+                          <span className="font-semibold text-white">روش پرداخت این سفارش: دیجی‌پی</span>
+                          <button type="button" onClick={() => setPaidWith('card_to_card')} className="text-[#D4AF37] underline cursor-pointer">
+                            کارت به کارت پرداخت می‌کنم
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Receipt Photo Upload */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
                         <ImageIcon className="w-3.5 h-3.5 text-[#D4AF37]" />
-                        <span>عکس فیش واریز کارت به کارت (الزامی):</span>
+                        <span>{payingWithDigipay ? 'عکس فیش دیجی‌پی (الزامی):' : 'عکس فیش واریز کارت به کارت (الزامی):'}</span>
                       </label>
                       <span className="text-[10px] text-slate-400">برای ثبت سفارش الزامی است</span>
                     </div>
@@ -1193,7 +1207,7 @@ const AccountCartDrawer: React.FC = () => {
                         </div>
                         <div className="space-y-0.5">
                           <span className="text-xs font-bold text-white block">
-                            {isReadingReceipt ? 'در حال پردازش تصویر فیش...' : 'برای ادامه، عکس فیش بانکی را بارگذاری کنید'}
+                            {isReadingReceipt ? 'در حال پردازش تصویر فیش...' : payingWithDigipay ? 'برای ادامه، عکس فیش دیجی‌پی را بارگذاری کنید' : 'برای ادامه، عکس فیش بانکی را بارگذاری کنید'}
                           </span>
                           <span className="text-[10px] text-slate-400 block">
                             فرمت‌های مجاز: JPG، PNG، WEBP (حداکثر ۱۲ مگابایت)
@@ -1282,7 +1296,7 @@ const AccountCartDrawer: React.FC = () => {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-300">روش پرداخت:</span>
-                    <span className="font-bold text-[#D4AF37]">کارت به کارت شتاب</span>
+                    <span className="font-bold text-[#D4AF37]">{confirmedOrder.paymentMethod === 'digipay' ? 'دیجی‌پی' : 'کارت به کارت'}</span>
                   </div>
                   {confirmedOrder.paymentTrackingNumber && (
                     <div className="flex justify-between">

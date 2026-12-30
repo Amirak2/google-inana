@@ -37,7 +37,6 @@ html[data-theme="light"] .bg-\[\#120B10\] { background-color: #FFFFFF !important
 html[data-theme="light"] .bg-\[\#132342\] { background-color: #FBF7EE !important; }
 html[data-theme="light"] .bg-\[\#13254A\] { background-color: #FBF7EE !important; }
 html[data-theme="light"] .bg-\[\#13254A\]\/40 { background-color: color-mix(in oklab, #FBF7EE 40%, transparent) !important; }
-html[data-theme="light"] .bg-\[\#13254A\]\/60 { background-color: color-mix(in oklab, #FBF7EE 60%, transparent) !important; }
 html[data-theme="light"] .bg-\[\#13254A\]\/70 { background-color: color-mix(in oklab, #FBF7EE 70%, transparent) !important; }
 html[data-theme="light"] .bg-\[\#13254A\]\/80 { background-color: color-mix(in oklab, #FBF7EE 80%, transparent) !important; }
 html[data-theme="light"] .bg-\[\#142548\] { background-color: #FBF7EE !important; }
