@@ -103,6 +103,7 @@ html[data-theme="light"] .border-red-800 { border-color: #fecaca !important; }
 html[data-theme="light"] .border-rose-800\/40 { border-color: color-mix(in oklab, #fecdd3 40%, transparent) !important; }
 html[data-theme="light"] .border-rose-800\/60 { border-color: color-mix(in oklab, #fecdd3 60%, transparent) !important; }
 html[data-theme="light"] .border-rose-900\/40 { border-color: color-mix(in oklab, #fecdd3 40%, transparent) !important; }
+html[data-theme="light"] .border-slate-500 { border-color: #E6DAC0 !important; }
 html[data-theme="light"] .border-slate-600 { border-color: #E6DAC0 !important; }
 html[data-theme="light"] .border-slate-600\/70 { border-color: color-mix(in oklab, #E6DAC0 70%, transparent) !important; }
 html[data-theme="light"] .border-slate-700 { border-color: #E6DAC0 !important; }

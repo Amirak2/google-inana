@@ -63,6 +63,7 @@ import { calculateProductPrice, calculateCustomGoldQuotation, DEFAULT_TOKENIKO_M
 import { SystemLogsViewer } from './SystemLogsViewer';
 import { AdminCollections } from './AdminCollections';
 import { AdminAppearance } from './AdminAppearance';
+import { DigipayLogo } from './DigipayLogo';
 import { TokenikoBarPicker } from './TokenikoBarPicker';
 import { ProductPurchaseCostFields, draftFromState, emptyPurchaseCostDraft, purchaseCostKind, purchaseCostPayload, purchaseCostResultText, type PurchaseCostDraft } from './ProductPurchaseCostFields';
 import type { ProductPurchaseCostResult, ProductPurchaseCostState } from '../types/accounting';
@@ -2520,9 +2521,11 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                                     {ord.paymentMethod === 'digipay' ? 'اطلاعات پرداخت دیجی‌پی' : 'اطلاعات پرداخت کارت به کارت'}
                                   </span>
                                 </div>
+                                {ord.paymentMethod === 'digipay' ? <DigipayLogo /> : (
                                 <span className="text-[11px] text-[#D4AF37] bg-[#D4AF37]/10 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/20">
-                                  {ord.paymentMethod === 'digipay' ? 'دیجی‌پی' : 'شتاب بانکی'}
+                                  شتاب بانکی
                                 </span>
+                                )}
                               </div>
 
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">

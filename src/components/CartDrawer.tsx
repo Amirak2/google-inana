@@ -27,7 +27,6 @@ import {
   User,
   Edit2,
   MapPin,
-  Wallet,
   ExternalLink,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
@@ -39,11 +38,16 @@ import type { Product } from '../types';
 import { Order } from '../types';
 import { getAuthHeaders } from '../utils/authHelper';
 import { sizedImage } from '../utils/productImages';
+import { DIGIPAY_BLUE, DigipayLogo } from './DigipayLogo';
 import { DIGIPAY_URL, digipayAllowed, digipayRial } from '../utils/digipay';
 import { LOCK_COLORS, defaultLockColor, offersLockColor } from '../utils/lockColor';
 
 const generateIdempotencyKey = () =>
   `idemp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+const CHECKOUT_STEPS = [
+  ['cart', 'سبد خرید'], ['info', 'اطلاعات'], ['method', 'روش پرداخت'], ['payment', 'پرداخت'],
+] as const;
 
 const normalizeIranianMobile = (value: string) => {
   const normalizedDigits = value
@@ -72,7 +76,7 @@ const AccountCartDrawer: React.FC = () => {
   const { userProfile, currentUser, openAuthModal } = useAuth();
   const isAuthenticated = !!(currentUser || userProfile);
 
-  const [checkoutStep, setCheckoutStep] = useState<'cart' | 'info' | 'payment' | 'success'>('cart');
+  const [checkoutStep, setCheckoutStep] = useState<'cart' | 'info' | 'method' | 'payment' | 'success'>('cart');
   const [showAuthRequiredModal, setShowAuthRequiredModal] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -87,7 +91,7 @@ const AccountCartDrawer: React.FC = () => {
   const [copiedSheba, setCopiedSheba] = useState(false);
   const [copiedAmount, setCopiedAmount] = useState(false);
   const [copiedRial, setCopiedRial] = useState(false);
-  const [paidWith, setPaidWith] = useState<'card_to_card' | 'digipay'>('card_to_card');
+  const [paidWith, setPaidWith] = useState<'card_to_card' | 'digipay' | null>(null);
   const [previewReceiptModal, setPreviewReceiptModal] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -217,7 +221,9 @@ const AccountCartDrawer: React.FC = () => {
   });
 
   const offersDigipay = digipayAllowed(cart.map(item => item.product));
-  const payingWithDigipay = offersDigipay && paidWith === 'digipay';
+  // A cart with a bullion bar can only be paid by card transfer.
+  const paymentChoice = offersDigipay ? paidWith : 'card_to_card';
+  const payingWithDigipay = paymentChoice === 'digipay';
   const payableAmount = activeQuote ? activeQuote.totalPrice : subtotalPrice;
 
   const copyAmount = () => {
@@ -340,7 +346,7 @@ const AccountCartDrawer: React.FC = () => {
     setCheckoutStep('info');
   };
 
-  const handleProceedToPaymentStep = async (e?: React.FormEvent) => {
+  const handleProceedToMethodStep = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setFormError(null);
 
@@ -367,6 +373,19 @@ const AccountCartDrawer: React.FC = () => {
     }
 
     setCustomerPhone(normalizedPhone);
+    setCheckoutStep('method');
+  };
+
+  const handleReserveAndPay = async () => {
+    setFormError(null);
+    if (!isAuthenticated) {
+      setShowAuthRequiredModal(true);
+      return;
+    }
+    if (!paymentChoice) {
+      setFormError('لطفاً روش پرداخت را انتخاب کنید.');
+      return;
+    }
 
     // Lock inventory and price for the ten-minute payment window.
     setIsReserving(true);
@@ -376,7 +395,6 @@ const AccountCartDrawer: React.FC = () => {
       return;
     }
 
-    // Proceed to Card-to-Card step
     setCheckoutStep('payment');
   };
 
@@ -447,7 +465,7 @@ const AccountCartDrawer: React.FC = () => {
         setConfirmedOrder(createdOrder);
         window.dispatchEvent(new window.Event('inana:notifications-refresh'));
         setCheckoutStep('success');
-        setPaidWith('card_to_card');
+        setPaidWith(null);
         clearCart();
         refreshProducts();
         setNetworkErrorOccurred(false);
@@ -513,8 +531,10 @@ const AccountCartDrawer: React.FC = () => {
                   ? 'سبد خرید زیورآلات'
                   : checkoutStep === 'info'
                   ? 'مشخصات خریدار و تحویل'
+                  : checkoutStep === 'method'
+                  ? 'انتخاب روش پرداخت'
                   : checkoutStep === 'payment'
-                  ? 'صفحه پرداخت کارت به کارت'
+                  ? (payingWithDigipay ? 'پرداخت با دیجی‌پی' : 'صفحه پرداخت کارت به کارت')
                   : 'تأییدیه نهایی سفارش'}
               </h2>
             </div>
@@ -530,75 +550,37 @@ const AccountCartDrawer: React.FC = () => {
             </button>
           </div>
 
-          {/* 3-Step Progress Indicator */}
+          {/* Four-step progress; earlier steps can be reopened until a receipt is attached */}
           {checkoutStep !== 'success' && (
-            <div className="flex items-center justify-between px-5 py-2.5 bg-[#040810] border-b border-[#D4AF37]/20 text-[11px]">
-              <button
-                type="button"
-                disabled={!!paymentReceiptImage}
-                onClick={() => setCheckoutStep('cart')}
-                className={`flex items-center gap-1.5 transition-colors ${
-                  checkoutStep === 'cart'
-                    ? 'text-[#D4AF37] font-bold'
-                    : 'text-slate-400 hover:text-white cursor-pointer'
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${
-                    checkoutStep === 'cart'
-                      ? 'bg-[#D4AF37] text-slate-950 font-bold'
-                      : 'bg-slate-800 text-slate-300'
-                  }`}
-                >
-                  ۱
-                </span>
-                <span>سبد خرید</span>
-              </button>
-              <ChevronLeft className="w-3.5 h-3.5 text-slate-600 flex-shrink-0" />
-              <button
-                type="button"
-                onClick={() => {
-                  if (checkoutStep === 'payment' && !paymentReceiptImage) setCheckoutStep('info');
-                }}
-                className={`flex items-center gap-1.5 transition-colors ${
-                  checkoutStep === 'info'
-                    ? 'text-[#D4AF37] font-bold'
-                    : checkoutStep === 'payment'
-                    ? 'text-emerald-400 font-semibold cursor-pointer hover:underline'
-                    : 'text-slate-500 cursor-default'
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${
-                    checkoutStep === 'info'
-                      ? 'bg-[#D4AF37] text-slate-950 font-bold'
-                      : checkoutStep === 'payment'
-                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-bold'
-                      : 'bg-slate-800 text-slate-500'
-                  }`}
-                >
-                  ۲
-                </span>
-                <span>اطلاعات خرید</span>
-              </button>
-              <ChevronLeft className="w-3.5 h-3.5 text-slate-600 flex-shrink-0" />
-              <div
-                className={`flex items-center gap-1.5 ${
-                  checkoutStep === 'payment' ? 'text-[#D4AF37] font-bold' : 'text-slate-500'
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${
-                    checkoutStep === 'payment'
-                      ? 'bg-[#D4AF37] text-slate-950 font-bold shadow-[0_0_10px_rgba(212,175,55,0.5)]'
-                      : 'bg-slate-800 text-slate-500'
-                  }`}
-                >
-                  ۳
-                </span>
-                <span>کارت به کارت</span>
-              </div>
-            </div>
+            <ol className="flex items-center justify-between gap-0.5 px-3 py-2.5 bg-[#040810] border-b border-[#D4AF37]/20 text-[10px] min-[380px]:gap-1 min-[380px]:px-4 min-[380px]:text-[11px]">
+              {CHECKOUT_STEPS.map(([step, label], index) => {
+                const current = CHECKOUT_STEPS.findIndex(([name]) => name === checkoutStep);
+                const active = index === current, done = index < current;
+                return (
+                  <React.Fragment key={step}>
+                    {index > 0 && <li aria-hidden="true"><ChevronLeft className="w-3 h-3 text-slate-600" /></li>}
+                    <li>
+                      <button
+                        type="button"
+                        disabled={!done || !!paymentReceiptImage || isReserving}
+                        aria-current={active ? 'step' : undefined}
+                        onClick={() => { setFormError(null); setCheckoutStep(step); }}
+                        className={`flex items-center gap-1 whitespace-nowrap transition-colors ${
+                          active ? 'text-[#D4AF37] font-bold' : done ? 'text-emerald-400 font-semibold enabled:cursor-pointer' : 'text-slate-500'
+                        }`}
+                      >
+                        <span className={`w-5 h-5 shrink-0 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                          active ? 'bg-[#D4AF37] text-slate-950' : done ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-slate-800 text-slate-500'
+                        }`}>
+                          {toPersianDigits(index + 1)}
+                        </span>
+                        <span>{label}</span>
+                      </button>
+                    </li>
+                  </React.Fragment>
+                );
+              })}
+            </ol>
           )}
 
           {/* Live Gold Price Recalculation Notice */}
@@ -766,7 +748,7 @@ const AccountCartDrawer: React.FC = () => {
 
             {/* STEP 2: BUYER INFORMATION FORM */}
             {checkoutStep === 'info' && (
-              <form onSubmit={handleProceedToPaymentStep} className="space-y-4 text-xs animate-in fade-in">
+              <form onSubmit={handleProceedToMethodStep} className="space-y-4 text-xs animate-in fade-in">
                 <p className="p-3 rounded-xl border border-[#D4AF37]/30 text-[#F5E8C7] leading-6">پس از ورود به مرحلهٔ پرداخت، کالا و مبلغ نهایی فقط ۱۰ دقیقه رزرو می‌شوند. در این مهلت واریز و فیش را ارسال کنید؛ سپس رزرو خودکار آزاد می‌شود.</p>
                 {/* Registration requirement warning banner if unauthenticated */}
                 {!isAuthenticated && (
@@ -893,7 +875,68 @@ const AccountCartDrawer: React.FC = () => {
               </form>
             )}
 
-            {/* STEP 3: CARD-TO-CARD PAYMENT SCREEN */}
+            {/* STEP 3: the customer only picks how to pay; nothing is reserved yet */}
+            {checkoutStep === 'method' && (
+              <div className="space-y-4 text-xs animate-in fade-in">
+                {formError && (
+                  <div className="p-3 bg-rose-500/15 border border-rose-500/40 rounded-xl flex items-center gap-2 text-rose-300 text-xs">
+                    <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+                    <span>{formError}</span>
+                  </div>
+                )}
+                <p id="payment-method-label" className="text-sm font-bold text-white">چطور می‌خواهید پرداخت کنید؟</p>
+                <div role="radiogroup" aria-labelledby="payment-method-label" className="space-y-3">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={paymentChoice === 'card_to_card'}
+                    onClick={() => { setFormError(null); setPaidWith('card_to_card'); }}
+                    className={`w-full rounded-2xl border-2 p-4 text-right transition-colors cursor-pointer ${
+                      paymentChoice === 'card_to_card' ? 'border-[#D4AF37] bg-[#D4AF37]/10' : 'border-slate-700 bg-[#0A1324]'
+                    }`}
+                  >
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="flex items-center gap-2 text-sm font-bold text-white">
+                        <CreditCard className="w-5 h-5 shrink-0 text-[#D4AF37]" />
+                        کارت به کارت
+                      </span>
+                      <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${paymentChoice === 'card_to_card' ? 'border-[#D4AF37] bg-[#D4AF37]' : 'border-slate-500'}`}>
+                        {paymentChoice === 'card_to_card' && <Check className="h-3 w-3 text-slate-950" />}
+                      </span>
+                    </span>
+                    <span className="mt-2 block leading-relaxed text-slate-300">کل مبلغ را به کارت اینانا واریز می‌کنید و عکس فیش را می‌فرستید.</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={payingWithDigipay}
+                    disabled={!offersDigipay}
+                    onClick={() => { setFormError(null); setPaidWith('digipay'); }}
+                    style={{ borderColor: payingWithDigipay ? DIGIPAY_BLUE : `${DIGIPAY_BLUE}55`, background: payingWithDigipay ? `${DIGIPAY_BLUE}1F` : `${DIGIPAY_BLUE}0A` }}
+                    className="w-full rounded-2xl border-2 p-4 text-right transition-colors enabled:cursor-pointer disabled:opacity-60"
+                  >
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="flex items-center gap-2 text-sm font-bold text-white">
+                        <DigipayLogo />
+                        پرداخت قسطی
+                      </span>
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2"
+                        style={{ borderColor: DIGIPAY_BLUE, background: payingWithDigipay ? DIGIPAY_BLUE : 'transparent' }}>
+                        {payingWithDigipay && <Check className="h-3 w-3" style={{ color: '#fff' }} />}
+                      </span>
+                    </span>
+                    <span className="mt-2 block leading-relaxed text-slate-300">
+                      {offersDigipay
+                        ? 'کل مبلغ را در دیجی‌پی وارد می‌کنید و نحوهٔ پرداخت را همان‌جا انتخاب می‌کنید؛ بعد عکس فیش را می‌فرستید.'
+                        : 'برای سبدی که شمش دارد، پرداخت با دیجی‌پی فعال نیست.'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 4: PAYMENT SCREEN FOR THE CHOSEN METHOD */}
             {checkoutStep === 'payment' && (
               <div className="space-y-4 text-xs animate-in fade-in">
                 {formError && !networkErrorOccurred && (
@@ -1003,6 +1046,7 @@ const AccountCartDrawer: React.FC = () => {
 
                 {/* CARD-TO-CARD PAYMENT SECTION */}
                 <div className="space-y-3">
+                  {!payingWithDigipay && <>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-white font-bold text-xs sm:text-sm">
                       <CreditCard className="w-4 h-4 text-[#D4AF37]" />
@@ -1091,41 +1135,37 @@ const AccountCartDrawer: React.FC = () => {
                     </div>
                   </div>
 
+                  </>}
+
                   {/* DigiPay: the customer enters the full amount there, then uploads its receipt below */}
-                  {offersDigipay && (
-                    <div className={`rounded-2xl border p-4 space-y-3 text-xs ${payingWithDigipay ? 'border-[#D4AF37] bg-[#D4AF37]/10' : 'border-[#D4AF37]/40 bg-[#0A1324]'}`}>
-                      <div className="flex items-center gap-2 text-sm font-bold text-white">
-                        <Wallet className="w-4 h-4 shrink-0 text-[#D4AF37]" />
-                        <span>پرداخت قسطی با دیجی‌پی</span>
-                      </div>
-                      <p className="leading-relaxed text-slate-300">
-                        در صفحهٔ دیجی‌پی کل مبلغ سفارش را به ریال وارد کنید؛ روش پرداخت را همان‌جا انتخاب می‌کنید. بعد از پرداخت، از فیش دیجی‌پی عکس (اسکرین‌شات) بگیرید، به همین صفحه برگردید و آن را بارگذاری کنید. پس از بررسی فیش، پرداخت شما تأیید می‌شود.
-                      </p>
+                  {payingWithDigipay && (
+                    <div className="space-y-3 rounded-2xl p-4 text-xs shadow-lg" style={{ background: `linear-gradient(135deg, ${DIGIPAY_BLUE}, #0A3FC0)`, color: '#fff' }}>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-400">کل مبلغ به ریال:</span>
-                        <div className="flex items-center gap-1.5">
-                          <strong className="text-sm text-white">{toPersianDigits(digipayRial(payableAmount).toLocaleString('en-US'))} ریال</strong>
-                          <button type="button" onClick={copyRialAmount} title="کپی مبلغ به ریال برای دیجی‌پی"
-                            className="flex items-center gap-1 rounded border border-[#D4AF37]/30 bg-slate-800/80 p-1 text-[10px] text-[#D4AF37] cursor-pointer">
-                            {copiedRial ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                            <span>{copiedRial ? 'کپی شد' : 'کپی مبلغ'}</span>
-                          </button>
-                        </div>
+                        <span className="text-sm font-bold">پرداخت قسطی با دیجی‌پی</span>
+                        <DigipayLogo />
                       </div>
-                      <p className="text-[11px] text-slate-400">معادل {formatToman(payableAmount)}</p>
-                      <a href={DIGIPAY_URL} target="_blank" rel="noreferrer" onClick={() => setPaidWith('digipay')}
-                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#D4AF37] py-3 text-xs font-bold text-[#D4AF37] transition-colors hover:bg-[#D4AF37]/10">
+                      <div className="flex items-center justify-between gap-2 rounded-xl p-3" style={{ background: 'rgba(255,255,255,.14)' }}>
+                        <div>
+                          <span className="block text-[11px]">کل مبلغ به ریال:</span>
+                          <strong className="mt-0.5 block text-base">{toPersianDigits(digipayRial(payableAmount).toLocaleString('en-US'))} ریال</strong>
+                          <span className="block text-[11px]">معادل {formatToman(payableAmount)}</span>
+                        </div>
+                        <button type="button" onClick={copyRialAmount} title="کپی مبلغ به ریال برای دیجی‌پی"
+                          className="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-2 text-[11px] font-bold cursor-pointer" style={{ background: '#fff', color: DIGIPAY_BLUE }}>
+                          {copiedRial ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedRial ? 'کپی شد' : 'کپی مبلغ'}</span>
+                        </button>
+                      </div>
+                      <ol className="list-inside list-decimal space-y-1 leading-relaxed" style={{ listStyleType: 'persian' }}>
+                        <li>در صفحهٔ دیجی‌پی کل مبلغ را به ریال وارد کنید و نحوهٔ پرداخت را همان‌جا انتخاب کنید.</li>
+                        <li>از فیش دیجی‌پی عکس (اسکرین‌شات) بگیرید.</li>
+                        <li>به همین صفحه برگردید و عکس را بارگذاری کنید. پس از بررسی فیش، پرداخت شما تأیید می‌شود.</li>
+                      </ol>
+                      <a href={DIGIPAY_URL} target="_blank" rel="noreferrer"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold" style={{ background: '#fff', color: DIGIPAY_BLUE }}>
                         <span>رفتن به صفحهٔ پرداخت دیجی‌پی</span>
                         <ExternalLink className="w-3.5 h-3.5" />
                       </a>
-                      {payingWithDigipay && (
-                        <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D4AF37]/30 pt-2 text-[11px]">
-                          <span className="font-semibold text-white">روش پرداخت این سفارش: دیجی‌پی</span>
-                          <button type="button" onClick={() => setPaidWith('card_to_card')} className="text-[#D4AF37] underline cursor-pointer">
-                            کارت به کارت پرداخت می‌کنم
-                          </button>
-                        </div>
-                      )}
                     </div>
                   )}
 
@@ -1296,7 +1336,7 @@ const AccountCartDrawer: React.FC = () => {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-300">روش پرداخت:</span>
-                    <span className="font-bold text-[#D4AF37]">{confirmedOrder.paymentMethod === 'digipay' ? 'دیجی‌پی' : 'کارت به کارت'}</span>
+                    {confirmedOrder.paymentMethod === 'digipay' ? <DigipayLogo /> : <span className="font-bold text-[#D4AF37]">کارت به کارت</span>}
                   </div>
                   {confirmedOrder.paymentTrackingNumber && (
                     <div className="flex justify-between">
@@ -1430,12 +1470,31 @@ const AccountCartDrawer: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={handleProceedToPaymentStep}
-                    disabled={isReserving}
+                    onClick={handleProceedToMethodStep}
                     className="flex-[2] flex items-center justify-center gap-2 bg-gradient-to-r from-[#D4AF37] via-[#C5A059] to-[#AA822A] text-slate-950 font-bold py-3 rounded-xl hover:brightness-110 active:scale-98 transition-all text-xs shadow-md cursor-pointer disabled:opacity-75"
                   >
-                    <span>{isReserving ? 'در حال رزرو ۱۰ دقیقه‌ای...' : 'ثبت اطلاعات و رفتن به صفحه کارت به کارت'}</span>
+                    <span>ثبت اطلاعات و انتخاب روش پرداخت</span>
                     <ArrowLeft className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : checkoutStep === 'method' ? (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={isReserving}
+                    onClick={() => { setFormError(null); setCheckoutStep('info'); }}
+                    className="flex-1 py-3 rounded-xl bg-slate-700/80 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-all cursor-pointer"
+                  >
+                    بازگشت
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReserveAndPay}
+                    disabled={isReserving || !paymentChoice}
+                    className="flex-[2] flex items-center justify-center gap-2 bg-gradient-to-r from-[#D4AF37] via-[#C5A059] to-[#AA822A] text-slate-950 font-bold py-3 rounded-xl hover:brightness-110 active:scale-98 transition-all text-xs shadow-md cursor-pointer disabled:opacity-60"
+                  >
+                    <span>{isReserving ? 'در حال رزرو ۱۰ دقیقه‌ای...' : paymentChoice ? 'ادامه و پرداخت' : 'یک روش را انتخاب کنید'}</span>
+                    {paymentChoice && <ArrowLeft className="w-3.5 h-3.5" />}
                   </button>
                 </div>
               ) : (
@@ -1443,10 +1502,10 @@ const AccountCartDrawer: React.FC = () => {
                   <button
                     type="button"
                     disabled={!!paymentReceiptImage}
-                      onClick={() => setCheckoutStep('info')}
-                    className="flex-1 py-3 rounded-xl bg-slate-700/80 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-all cursor-pointer"
+                    onClick={() => { setFormError(null); setCheckoutStep('method'); }}
+                    className="flex-1 py-3 rounded-xl bg-slate-700/80 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
                   >
-                    ویرایش مشخصات
+                    تغییر روش پرداخت
                   </button>
                   <button
                     type="button"

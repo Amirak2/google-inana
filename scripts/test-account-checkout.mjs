@@ -46,6 +46,7 @@ const second = {...first, uid: 'second', email: 'second@local.test', displayName
   phoneNumber: '09122222222', address: 'آدرس خریدار دوم، پلاک ۲۰'};
 let serverUser = first;
 let pendingProfile, pendingOrder;
+let sentOrder;
 let delayProfile = false, delayOrder = false;
 let delayMe = false, pendingMe;
 const json = (data) => new Response(JSON.stringify(data), {status: 200});
@@ -64,6 +65,7 @@ globalThis.fetch = async (url, options = {}) => {
   if (url === '/api/orders/quote') return json({quoteId: 'q', expiresAt: Date.now() + 600000,
     totalPrice: 7000000, goldPriceAtQuote: 23932462});
   if (url === '/api/orders') {
+    sentOrder = JSON.parse(options.body);
     const result = json({order: {id: 'order-first', trackingCode: 'FIRST-ORDER', ...JSON.parse(options.body),
       totalPrice: 7000000, items: [], createdAt: Date.now(), status: 'pending'}});
     if (delayOrder) return new Promise(resolve => {pendingOrder = () => resolve(result);});
@@ -83,10 +85,17 @@ async function click(text) {
   assert.equal(button.disabled, false, text);
   await act(async () => {button.click(); await settle();});
 }
-async function checkout(expectedName = authHarness.userProfile.displayName, testExpiry = false) {
+async function checkout(expectedName = authHarness.userProfile.displayName, testExpiry = false, payWith = 'card_to_card') {
   await click('ادامه و ثبت مشخصات خریدار');
   assert.equal(document.querySelector('input[placeholder="مثال: سارا محمدی"]').value, expectedName);
-  await click('ثبت اطلاعات و رفتن به صفحه کارت به کارت');
+  await click('ثبت اطلاعات و انتخاب روش پرداخت');
+  assert.equal(document.body.textContent.includes('زمان باقی‌ماندهٔ رزرو:'), false, 'Choosing how to pay reserves nothing');
+  assert.equal([...document.querySelectorAll('button')].find(item => item.textContent.includes('یک روش را انتخاب کنید'))?.disabled, true, 'A method must be chosen first');
+  const [card, digipay] = document.querySelectorAll('[role="radio"]');
+  await act(async () => {(payWith === 'digipay' ? digipay : card).click(); await settle();});
+  await click('ادامه و پرداخت');
+  assert.equal(!!document.querySelector('a[href*="mydigipay"]'), payWith === 'digipay', 'Only the chosen method is shown');
+  assert.equal(document.body.textContent.includes('پرداخت از طریق کارت به کارت'), payWith !== 'digipay');
   assert.ok(document.body.textContent.includes('رزرو کالا و تضمین مبلغ پرداخت (۱۰ دقیقه)'), 'Customer sees ten-minute reservation');
   assert.ok(document.body.textContent.includes('پس از پایان مهلت، رزرو خودکار آزاد می‌شود.'), 'Customer knows what happens at expiry');
   assert.ok(document.body.textContent.includes('زمان باقی‌ماندهٔ رزرو:'), 'Countdown is visible at payment');
@@ -116,6 +125,7 @@ try {
   await checkout(first.displayName, true);
   await click('تأیید نهایی و ارسال فیش');
   assert.ok(document.body.textContent.includes('FIRST-ORDER'));
+  assert.equal(sentOrder.paymentMethod, 'card_to_card');
   await act(async () => {await authHarness.logout();});
   await act(async () => {await authHarness.verifySmsOtp(second.phoneNumber, '12345');});
   assert.equal(document.body.textContent.includes('FIRST-ORDER'), false, 'Confirmation from another account must be cleared');
@@ -133,9 +143,10 @@ try {
   await act(async () => {pendingProfile(); await profileRequest;});
   assert.equal(authHarness.userProfile.displayName, second.displayName);
   // Late checkout success must not clear the next account's cart.
-  await checkout();
+  await checkout(undefined, false, 'digipay');
   delayOrder = true;
   await click('تأیید نهایی و ارسال فیش');
+  assert.equal(sentOrder.paymentMethod, 'digipay', 'The chosen method is sent with the order');
   const before = clearCount;
   await act(async () => {await authHarness.logout();});
   await act(async () => {await authHarness.verifySmsOtp(second.phoneNumber, '12345');});
