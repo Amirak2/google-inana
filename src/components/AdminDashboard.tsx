@@ -55,7 +55,7 @@ import {
 } from 'lucide-react';
 import { useGoldStore } from '../context/GoldStoreContext';
 import { useAuth } from '../context/AuthContext';
-import { CATEGORIES_LIST } from '../data/seedData';
+import { BULLION_CATEGORIES, CATEGORIES_LIST } from '../data/seedData';
 import { Product, Order } from '../types';
 import { latinDigits } from '../utils/accounting';
 import { formatToman, formatWeight, toPersianDigits } from '../utils/persianFormatter';
@@ -840,7 +840,7 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                     >
                       همه
                     </button>
-                    {CATEGORIES_LIST.map((cat) => (
+                    {[...CATEGORIES_LIST, ...BULLION_CATEGORIES].map((cat) => (
                       <button
                         key={cat}
                         onClick={() => setCategoryFilter(categoryFilter === cat ? null : cat)}
@@ -1419,7 +1419,7 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                       onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
                       className="w-full bg-[#060B14] border border-slate-700 focus:border-[#D4AF37] rounded-xl px-3.5 py-2.5 text-white outline-none cursor-pointer"
                     >
-                      {[...new Set([...CATEGORIES_LIST, ...(productForm.pricingMode === 'tokeniko' ? ['شمش طلا', 'شمش نقره'] : [])])].map((cat) => (
+                      {[...new Set([...CATEGORIES_LIST, ...(productForm.pricingMode === 'tokeniko' ? BULLION_CATEGORIES : [])])].map((cat) => (
                         <option key={cat} value={cat}>
                           {cat}
                         </option>

@@ -7,7 +7,7 @@ import {
   SlidersHorizontal,
   ChevronDown,
 } from 'lucide-react';
-import { CATEGORIES_LIST } from '../data/seedData';
+import { BULLION_CATEGORIES, CATEGORIES_LIST } from '../data/seedData';
 import { ProductCard } from './ProductCard';
 import { sizedImage } from '../utils/productImages';
 import { useGoldStore } from '../context/GoldStoreContext';
@@ -136,7 +136,7 @@ export const ShopCatalog: React.FC = () => {
             >
               همه دسته‌ها ({toPersianDigits(categoryTotal)})
             </button>
-            {CATEGORIES_LIST.filter(cat => (categoryCounts.get(cat) || 0) > 0 || cat === selectedCategory).map((cat) => {
+            {[...CATEGORIES_LIST, ...BULLION_CATEGORIES].filter(cat => (categoryCounts.get(cat) || 0) > 0 || cat === selectedCategory).map((cat) => {
               const count = categoryCounts.get(cat) || 0;
               const isSelected = selectedCategory === cat;
               return (

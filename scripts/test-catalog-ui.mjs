@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, unlink } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
-import { INITIAL_PRODUCTS, INITIAL_COLLECTIONS } from '../src/data/seedData.ts';
+import { BULLION_PRODUCTS, INITIAL_PRODUCTS, INITIAL_COLLECTIONS } from '../src/data/seedData.ts';
 import { DEFAULT_SETTINGS } from '../src/utils/pricingEngine.ts';
 
 // Exercise real provider, catalog, navigation and collection entry points.
@@ -152,6 +152,16 @@ try {
   assert.equal(catalogHarness.quickViewProduct?.letter, 'A');
   assert.equal(catalogHarness.onlyInStock, true);
   assert.equal(ids().length, 1);
+  // Gold and silver bars have their own buttons once such products exist.
+  await update(() => { catalogHarness.setQuickViewProduct(null); catalogHarness.openCatalog(); });
+  assert.equal(category('شمش طلا'), undefined);
+  const bars = BULLION_PRODUCTS.filter(bar => ['inana-bullion-tokeniko-gold-1g', 'inana-bullion-tokeniko-silver-10g', 'inana-bullion-tokeniko-granules-1oz'].includes(bar.id));
+  products.push(...bars.map(bar => ({...bar, availableStock: 1})));
+  await act(async () => {await catalogHarness.refreshProducts();});
+  await click(category('شمش نقره'));
+  assert.deepEqual(ids().sort(), ['inana-bullion-tokeniko-granules-1oz', 'inana-bullion-tokeniko-silver-10g']);
+  await click(category('شمش طلا'));
+  assert.deepEqual(ids(), ['inana-bullion-tokeniko-gold-1g']);
   console.log('PASS: navbar letter reset, visible removable collection and contextual counts, actual small-weight slider, unlimited heavy product, Arabic search, refresh/share/back/product filter restoration.');
 } finally {
   await act(async () => root.unmount());

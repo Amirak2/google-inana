@@ -62,6 +62,9 @@ export const CATEGORIES_LIST = [
   'کالکشن‌های ویژه',
 ];
 
+// Bars get their own shop and admin filter buttons; only live-priced products may be put in them.
+export const BULLION_CATEGORIES = ['شمش طلا', 'شمش نقره'];
+
 export const PEARL_GOLD_PRODUCTS: Product[] = [
   {
     id: 'pearl-gold-a7',
