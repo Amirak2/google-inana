@@ -1062,7 +1062,8 @@ function reserveDraft(req: AuthenticatedRequest, res: Response, items: unknown) 
   try {
     for (const [id, quantity] of cartQuantities(items)) {
       const product = productsList.find(p => p.id === id);
-      if (!product || getAvailableStock(product) < quantity) throw new Error('موجودی یکی از محصولات سبد کافی نیست. لطفاً سبد را بررسی کنید.');
+      const own = (stockReservations.get(id) || []).filter(r => r.userId === `usr_${req.user!.uid}`).map(r => r.reservationId || `cart_${r.userId}`);
+      if (!product || getAvailableStock(product, own) < quantity) throw new Error('موجودی یکی از محصولات سبد کافی نیست. لطفاً سبد را بررسی کنید.');
     }
     res.json({ success: true, reserved: false });
   } catch (error: any) { res.status(error.statusCode || 409).json({ error: error.message }); }
@@ -1661,13 +1662,29 @@ app.post('/api/orders/quote', requireAuth, async (req: AuthenticatedRequest, res
   const nowForQuote = Date.now();
   store.get('quoteOwners', req.user!.uid);
   const ownerQuotes = [...quotesMap.values()].filter(q => q.userId === req.user!.uid && (q.retainUntil ?? q.expiresAt + 86400000) > nowForQuote);
-  if (!checkRateLimit(`quote_user_${req.user!.uid}`, 10, 60000).allowed || !checkRateLimit(`quote_ip_${req.ip}`, 30, 60000).allowed || ownerQuotes.filter(q => q.expiresAt > nowForQuote).length >= 3 || ownerQuotes.length >= 20) {
+  if (!checkRateLimit(`quote_user_${req.user!.uid}`, 10, 60000).allowed || !checkRateLimit(`quote_ip_${req.ip}`, 30, 60000).allowed ) {
     res.status(429).json({ error: 'سقف پیش‌فاکتورهای شما پر شده است. از پیش‌فاکتور فعلی استفاده کنید یا کمی بعد تلاش کنید.' }); return;
   }
   try { cartQuantities(items); } catch (error: any) { res.status(400).json({ error: error.message }); return; }
   if (!items || !Array.isArray(items) || items.length === 0) {
     res.status(400).json({ error: 'اقلام پیش‌فاکتور نامعتبر است.' });
     return;
+  }
+
+  // Going back a step, changing the payment method or reopening the page continues the same reservation;
+  // the customer's own hold must never make their cart look sold out.
+  const earlier = ownerQuotes.filter(quote => quote.expiresAt > nowForQuote && !quote.items.every(item => isPartnerItem(item.productId)));
+  const wanted = cartQuantities(items);
+  const same = earlier.find(quote => quote.expiresAt - nowForQuote >= 5 * 60000 && quote.items.length === wanted.size
+    && quote.items.every(item => wanted.get(item.productId) === item.quantity));
+  if (same) {
+    res.json({ success: true, quoteId: same.quoteId, totalPrice: same.totalPrice, totalWeight: same.totalWeight,
+      goldPriceAtQuote: same.goldPriceAtQuote, expiresAt: same.expiresAt,
+      expiresInSeconds: Math.floor((same.expiresAt - nowForQuote) / 1000), items: same.items });
+    return;
+  }
+  if (ownerQuotes.length >= 20) {
+    res.status(429).json({ error: 'سقف پیش‌فاکتورهای شما پر شده است. کمی بعد تلاش کنید.' }); return;
   }
 
   const currentGoldPrice = currentGoldState.pricePerGram;
@@ -1726,10 +1743,13 @@ app.post('/api/orders/quote', requireAuth, async (req: AuthenticatedRequest, res
   const expiresAt = Date.now() + quoteTtlMs;
 
   try {
-    inventoryPolicy.assertOrderLimit(req.user!.uid, true);
-    const deadline = inventoryPolicy.reserveDeadline(req.user!.uid, expiresAt);
-    reserveCart(items, `usr_${req.user!.uid}`, expiresAt, quoteId, `cart_usr_${req.user!.uid}`);
-    inventoryPolicy.touchOwner(req.user!.uid, deadline.window);
+    // A changed cart replaces the earlier one. The earlier quote stays on file, so money already sent for it can still be registered.
+    const replaced = earlier.map(quote => quote.quoteId);
+    inventoryPolicy.assertOrderLimit(req.user!.uid, true, replaced);
+    const window = inventoryPolicy.holdWindow(req.user!.uid, expiresAt);
+    reserveCart(items, `usr_${req.user!.uid}`, expiresAt, quoteId, [`cart_usr_${req.user!.uid}`, ...replaced]);
+    inventoryPolicy.touchOwner(req.user!.uid, window);
+    for (const quote of earlier) quotesMap.set(quote.quoteId, { ...quote, expiresAt: nowForQuote });
   }
   catch (error: any) { res.status(error.statusCode || 409).json({ error: error.message }); return; }
   const quoteRecord: ServerPriceQuote = {
@@ -1977,7 +1997,7 @@ app.post('/api/orders', requireAuth, async (req: AuthenticatedRequest, res: Resp
       }
 
       // D. Verify stock availability INSIDE transaction (Issue #2 Fix)
-      try { inventoryPolicy.assertCapacity(orderUserId, aggregatedQuantities, effectiveReservationId); }
+      try { inventoryPolicy.assertCapacity(orderUserId, aggregatedQuantities, [effectiveReservationId]); }
       catch (error) {
         if (!paymentReviewRequired) throw error;
         inventoryUnavailable = true; // Retain an already-paid expired quote without monopolizing stock.
@@ -1990,7 +2010,7 @@ app.post('/api/orders', requireAuth, async (req: AuthenticatedRequest, res: Resp
           err.statusCode = 404;
           throw err;
         }
-        const available = getAvailableStock(product, effectiveReservationId);
+        const available = getAvailableStock(product, [effectiveReservationId]);
         if (product.stock !== undefined && available < totalRequestedQty) {
           if (paymentReviewRequired) { inventoryUnavailable = true; continue; }
           const err: any = new Error(`متأسفانه مجموع تعداد درخواستی قطعه «${product.title}» (${totalRequestedQty} عدد) بیش از موجودی قابل سفارش (${available} عدد) است.`);

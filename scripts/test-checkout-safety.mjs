@@ -89,18 +89,29 @@ const longDetails = { text: 'x'.repeat(2100), nested: { values: Array(200).fill(
 assert.ok(JSON.stringify(boundedLogDetails(longDetails)).length <= 2000);
 assert.equal((await request('/api/logs', { message: 'long detail test', details: longDetails })).status, 201);
 
-// Two active checkout slots maximum, even if requests come from another IP.
+// Asking again for the same cart continues the same reservation: one quote, one hold.
 store.map('quotes').clear(); store.map('rateLimits').clear(); store.get('products', a.id).stock = 4;
-for (let i = 0; i < 2; i++) assert.equal((await request('/api/orders/quote', { items })).status, 200);
-assert.equal((await request('/api/orders/quote', { items })).status, 429);
-assert.equal(store.map('quotes').size, 2);
-// A smaller new quote must not shorten an earlier quote's reserved quantity/deadline.
+const again = [];
+for (let i = 0; i < 3; i++) again.push(await request('/api/orders/quote', { items }));
+assert.deepEqual(again.map(r => r.status), [200, 200, 200]);
+assert.equal(new Set(again.map(r => r.body.quoteId)).size, 1);
+assert.equal(again[2].body.expiresAt, again[0].body.expiresAt, 'Repeating the request does not extend the hold');
+assert.equal(store.map('quotes').size, 1);
+// A changed cart replaces the customer's earlier hold; the earlier quote stays on file for late payment.
 store.map('quotes').clear(); store.map('reservations').clear(); store.map('rateLimits').clear();
 const large = await request('/api/orders/quote', { items: [{ productId: a.id, quantity: 3 }] });
-await request('/api/orders/quote', { items });
-assert.equal(store.get('reservations', a.id).reduce((total, r) => total + r.quantity, 0), 4);
-assert.equal(new Set(store.get('reservations', a.id).map(r => r.reservationId)).size, 2);
-assert.ok(store.get('reservations', a.id)[0].expiresAt >= large.body.expiresAt);
+const smaller = await request('/api/orders/quote', { items });
+assert.deepEqual(store.get('reservations', a.id).map(r => [r.reservationId, r.quantity]), [[smaller.body.quoteId, 1]]);
+assert.ok(store.get('quotes', large.body.quoteId).expiresAt <= Date.now());
+assert.ok(store.get('quotes', large.body.quoteId).retainUntil > Date.now());
+// The last piece: its own earlier hold never locks the customer out, and a refused change keeps that hold.
+store.map('quotes').clear(); store.map('reservations').clear(); store.map('rateLimits').clear(); store.get('products', a.id).stock = 1;
+const last = await request('/api/orders/quote', { items });
+assert.equal(last.status, 200);
+assert.equal((await request('/api/orders/quote', { items })).body.quoteId, last.body.quoteId);
+assert.equal((await request('/api/orders/quote', { items: [{ productId: a.id, quantity: 2 }] })).status, 409);
+assert.equal(store.get('reservations', a.id)[0].reservationId, last.body.quoteId);
+assert.equal(store.get('quotes', last.body.quoteId).expiresAt, last.body.expiresAt);
 
 // Production snapshot pruning retains an expired quote for payment review.
 process.env.PG_URI = 'postgresql://unused/test';
