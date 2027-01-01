@@ -1,3 +1,4 @@
+import { plainDescription } from './utils/richText';
 import React, { Suspense, lazy, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationsProvider } from './context/NotificationsContext';
@@ -39,7 +40,7 @@ const MainLayout: React.FC = () => {
       'gold-price': 'نرخ لحظه‌ای طلای ۱۸ عیار و محاسبه قیمت زیورآلات اینانا گلد بر اساس قیمت روز.',
       collections: 'کالکشن‌های اینانا گلد: مروارید، ترکیب مروارید و طلا، دریا و حروف اختصاصی طلای ۱۸ عیار.',
     };
-    const description = quickViewProduct?.description || descriptions[activeTab] || `${titles[activeTab] || 'زیورآلات طلا و مروارید'} در گالری اینانا گلد، زیورآلات طلای ۱۸ عیار و مروارید.`;
+    const description = plainDescription(quickViewProduct?.description).replace(/\s+/g, ' ') || descriptions[activeTab] || `${titles[activeTab] || 'زیورآلات طلا و مروارید'} در گالری اینانا گلد، زیورآلات طلای ۱۸ عیار و مروارید.`;
     document.title = title;
     const setMeta = (selector: string, content: string) => document.querySelector(selector)?.setAttribute('content', content);
     setMeta('meta[name="description"]', description);

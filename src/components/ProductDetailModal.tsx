@@ -9,7 +9,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { Product } from '../types';
-import { descriptionText } from '../utils/descriptionText';
+import { RichDescription } from './RichDescription';
 import { useGoldStore } from '../context/GoldStoreContext';
 import { CardHolly } from './ChristmasDecor';
 import { formatToman, formatWeight, toPersianDigits } from '../utils/persianFormatter';
@@ -245,9 +245,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
               )}
 
               {/* Description */}
-              <p className="text-sm text-slate-300 leading-relaxed mb-6 font-light whitespace-pre-line">
-                {descriptionText(product.description)}
-              </p>
+              <RichDescription text={product.description} className="text-sm text-slate-300 mb-6 font-light" />
 
               {/* Clasp colour, chosen by the customer for products with a metal clasp */}
               {offersLockColor(product) && (

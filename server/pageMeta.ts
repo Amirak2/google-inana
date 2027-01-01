@@ -1,4 +1,5 @@
 import { PAGE_PATHS, productPath } from '../src/utils/siteRoutes';
+import { plainDescription } from '../src/utils/richText';
 
 // Link previews (Instagram, Telegram, WhatsApp) and search engines read the HTML the
 // server sends and never run the app, so each page's title, description and picture
@@ -52,7 +53,7 @@ export function previewImage(src?: string): string {
 }
 
 function productMeta(product: CatalogProduct, path: string): PageMeta {
-  const description = oneLine(product.description) || `${product.title} از گالری اینانا گلد.`;
+  const description = oneLine(plainDescription(product.description)) || `${product.title} از گالری اینانا گلد.`;
   const images = (product.images || []).slice(0, 4).map(previewImage);
   const inStock = (product.availableStock ?? product.stock ?? 0) > 0;
   const url = `${SITE_ORIGIN}${path}`;
