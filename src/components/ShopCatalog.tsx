@@ -8,7 +8,9 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { BULLION_CATEGORIES, CATEGORIES_LIST } from '../data/seedData';
+import { categoryPageByName } from '../data/categoryPages';
 import { ProductCard } from './ProductCard';
+import { startContentHere } from '../utils/startData';
 import { sizedImage } from '../utils/productImages';
 import { useGoldStore } from '../context/GoldStoreContext';
 import { toPersianDigits, formatWeight } from '../utils/persianFormatter';
@@ -38,6 +40,11 @@ export const ShopCatalog: React.FC = () => {
   } = useGoldStore();
   // Only the dedicated shop page uses this as its main heading; elsewhere the page already has one.
   const Heading = activeTab === 'shop' ? 'h1' : 'h2';
+
+  const categoryPage = activeTab === 'shop' ? categoryPageByName(selectedCategory) : undefined;
+
+  const [startList] = useState(() => window.location.pathname.startsWith('/shop') ? startContentHere() : null);
+  const loadingList = startList && startContentHere();
 
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filters = useMemo(() => ({ selectedCategory, selectedCollection, searchQuery, selectedLetter, maxWeight, onlyInStock, sortBy }),
@@ -78,13 +85,13 @@ export const ShopCatalog: React.FC = () => {
           <div className="flex items-center justify-center gap-3 mb-2">
             <span className="hidden sm:inline-block h-[1px] w-8 sm:w-12 bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent" />
             <Heading className="text-xl sm:text-4xl font-extrabold gold-gradient-text tracking-wide">
-              ویترین زیورآلات اینانا
+              {categoryPage?.heading || 'ویترین زیورآلات اینانا'}
             </Heading>
             <span className="hidden sm:inline-block h-[1px] w-8 sm:w-12 bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent" />
           </div>
 
-          <p className="text-slate-300 text-xs sm:text-sm mt-2 font-light leading-relaxed max-w-lg mx-auto">
-            مجموعه‌ای از زیورآلات طلا با قیمت روز و مرواریدهای منتخب با قیمت ثابت.
+          <p className="text-slate-300 text-xs sm:text-sm mt-2 font-light leading-relaxed max-w-xl mx-auto">
+            {categoryPage?.intro || 'مجموعه‌ای از زیورآلات طلا با قیمت روز و مرواریدهای منتخب با قیمت ثابت.'}
           </p>
         </div>
 
@@ -298,7 +305,9 @@ export const ShopCatalog: React.FC = () => {
         </div>
         {/* Product Grid */}
         {productsLoading && products.length === 0 ? (
-          <div role="status" className="text-center py-20 text-slate-400">در حال دریافت محصولات...</div>
+          loadingList
+            ? <div dangerouslySetInnerHTML={{ __html: loadingList }} />
+            : <div role="status" className="text-center py-20 text-slate-400">در حال دریافت محصولات...</div>
         ) : productsError && products.length === 0 ? (
           <div role="status" className="text-center py-20 text-slate-400">
             <p>{productsError}</p>

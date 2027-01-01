@@ -4,6 +4,8 @@ import { collectionCover } from '../src/utils/collectionCover';
 import { coverImageSource } from '../src/utils/productImages';
 import { START_DATA_ID, type StartData } from '../src/utils/startData';
 import type { Product } from '../src/types';
+import { CATEGORY_PAGES, categoryPageByName, categoryPageByPath, categoryPagePath } from '../src/data/categoryPages';
+import { shownProducts } from './pageBody';
 
 // Link previews (Instagram, Telegram, WhatsApp) and search engines read the HTML the
 // server sends and never run the app, so each page's title, description and picture
@@ -21,6 +23,8 @@ export interface PageMeta {
   type: 'website' | 'product';
   noindex?: boolean;
   jsonLd?: Record<string, unknown>;
+  /** The way from the home page to this page, for search results. */
+  trail?: { name: string; path: string }[];
 }
 
 interface CatalogProduct {
@@ -40,6 +44,12 @@ const PAGES: Record<string, { title: string; description: string; noindex?: bool
   favorites: { title: `علاقه‌مندی‌ها | ${BRAND}`, description: HOME_DESCRIPTION, noindex: true },
   admin: { title: `مدیریت | ${BRAND}`, description: HOME_DESCRIPTION, noindex: true },
   partner: { title: `ماشین حساب همکاران | ${BRAND}`, description: HOME_DESCRIPTION, noindex: true },
+};
+// Who runs the site, as written on its contact section and footer.
+const SHOP_LD = {
+  '@context': 'https://schema.org', '@type': 'OnlineStore', '@id': `${SITE_ORIGIN}/#store`, name: 'اینانا گلد', alternateName: BRAND, url: `${SITE_ORIGIN}/`,
+  logo: `${SITE_ORIGIN}/icon-512.png`, image: `${SITE_ORIGIN}/logo.jpg`, telephone: '+989909622895',
+  sameAs: ['https://instagram.com/inanagold', 'https://t.me/Inana_gold'],
 };
 const DEFAULT_IMAGE = `${SITE_ORIGIN}/logo.jpg`;
 
@@ -61,7 +71,9 @@ function productMeta(product: CatalogProduct, path: string): PageMeta {
   const images = (product.images || []).slice(0, 4).map(previewImage);
   const inStock = (product.availableStock ?? product.stock ?? 0) > 0;
   const url = `${SITE_ORIGIN}${path}`;
+  const category = categoryPageByName(product.category);
   return {
+    trail: [{ name: 'فروشگاه', path: '/shop' }, ...(category ? [{ name: category.heading, path: categoryPagePath(category) }] : []), { name: product.title, path }],
     status: 200, type: 'product', path, title: `${product.title} | ${BRAND}`, description, image: images[0] || DEFAULT_IMAGE,
     jsonLd: {
       '@context': 'https://schema.org', '@type': 'Product', name: product.title, description, image: images, url,
@@ -81,7 +93,22 @@ export function resolvePage(pathname: string, products: CatalogProduct[] | null)
   const path = pathname.replace(/\/+$/, '') || '/';
   const missing: PageMeta = { status: 404, type: 'website', path, title: `صفحه پیدا نشد | ${BRAND}`, description: HOME_DESCRIPTION, image: DEFAULT_IMAGE, noindex: true };
   const tab = Object.keys(PAGE_PATHS).find(key => PAGE_PATHS[key] === path);
-  if (tab) return { status: 200, type: 'website', path, image: DEFAULT_IMAGE, ...PAGES[tab] };
+  if (tab) return { status: 200, type: 'website', path, image: DEFAULT_IMAGE, ...PAGES[tab], ...(tab === 'home' ? { jsonLd: SHOP_LD } : {}) };
+  const category = categoryPageByPath(path);
+  if (category) {
+    const items = products ? shownProducts(products as Product[], category.category) : [];
+    return {
+      status: 200, type: 'website', path, title: `${category.title} | ${BRAND}`, description: category.description,
+      image: items[0]?.images?.[0] ? previewImage(items[0].images[0]) : DEFAULT_IMAGE,
+      // A category the shop has nothing in stays open to visitors, but is not offered to search engines.
+      noindex: Boolean(products && !items.length),
+      trail: [{ name: 'فروشگاه', path: '/shop' }, { name: category.heading, path }],
+      jsonLd: items.length ? {
+        '@context': 'https://schema.org', '@type': 'ItemList', name: category.heading,
+        itemListElement: items.map((item, index) => ({ '@type': 'ListItem', position: index + 1, url: SITE_ORIGIN + productPath(item.id) })),
+      } : undefined,
+    };
+  }
   if (!path.startsWith('/product/')) return missing;
   let id = '';
   try { id = decodeURIComponent(path.slice('/product/'.length)); } catch { return missing; }
@@ -90,6 +117,20 @@ export function resolvePage(pathname: string, products: CatalogProduct[] | null)
   const product = products.find(item => item.id === id);
   return product ? productMeta(product, productPath(product.id)) : missing;
 }
+
+/** The old filter address of a category that now has its own page, e.g. /shop?category=… → /shop/gold-bars. */
+export function categoryRedirect(path: string, query: URLSearchParams): string | null {
+  const page = path === '/shop' ? categoryPageByName(query.get('category')) : undefined;
+  if (!page) return null;
+  const rest = new URLSearchParams(query);
+  rest.delete('category');
+  return categoryPagePath(page) + (rest.size ? `?${rest}` : '');
+}
+
+const trailLd = (trail: NonNullable<PageMeta['trail']>) => ({
+  '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+  itemListElement: [{ name: 'خانه', path: '/' }, ...trail].map((step, index) => ({ '@type': 'ListItem', position: index + 1, name: step.name, item: SITE_ORIGIN + step.path })),
+});
 
 /** Lets the browser start on the data and the first photo at once, instead of after the app has loaded. */
 export function startTags(path: string, start: StartData, products: CatalogProduct[] = []): string {
@@ -104,7 +145,7 @@ export function startTags(path: string, start: StartData, products: CatalogProdu
 }
 
 /** Writes one page's preview information into the built HTML shell. */
-export function renderPage(template: string, meta: PageMeta, head = ''): string {
+export function renderPage(template: string, meta: PageMeta, head = '', body = ''): string {
   const url = `${SITE_ORIGIN}${meta.path}`;
   const replaceContent = (html: string, attribute: string, value: string) =>
     html.replace(new RegExp(`(<meta ${attribute} content=")[^"]*(")`), (_match, before, after) => `${before}${escapeHtml(value)}${after}`);
@@ -119,10 +160,12 @@ export function renderPage(template: string, meta: PageMeta, head = ''): string 
     `<meta property="og:site_name" content="${BRAND}" />`,
     meta.noindex ? '<meta name="robots" content="noindex" />' : `<link rel="canonical" href="${escapeHtml(url)}" />`,
     // "<" is escaped so product text can never close the script element.
-    meta.jsonLd ? `<script type="application/ld+json">${JSON.stringify(meta.jsonLd).replace(/</g, '\\u003c')}</script>` : '',
+    ...[meta.jsonLd, meta.trail && trailLd(meta.trail)].map(data => (data ? `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>` : '')),
     head,
   ].filter(Boolean).join('\n    ');
-  return html.replace('</head>', () => `  ${extra}\n  </head>`);
+  html = html.replace('</head>', () => `  ${extra}\n  </head>`);
+  // The app replaces this content with the full page as soon as it starts.
+  return body ? html.replace(/(<div id="root"[^>]*>)(<\/div>)/, (_match, open, close) => open + body + close) : html;
 }
 
 export function robotsTxt(): string {
@@ -135,6 +178,7 @@ export function sitemapXml(products: CatalogProduct[]): string {
   const day = (iso?: string) => (iso && !Number.isNaN(Date.parse(iso)) ? new Date(iso).toISOString().slice(0, 10) : '');
   const entry = (path: string, lastmod = '') => `  <url><loc>${escapeHtml(SITE_ORIGIN + path)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`;
   const pages = Object.keys(PAGE_PATHS).filter(tab => !PAGES[tab]?.noindex).map(tab => entry(PAGE_PATHS[tab]));
+  const categories = CATEGORY_PAGES.filter(page => products.some(product => product.category === page.category)).map(page => entry(categoryPagePath(page)));
   const items = products.map(product => entry(productPath(product.id), day(product.updatedAt || product.createdAt)));
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...pages, ...items].join('\n')}\n</urlset>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...pages, ...categories, ...items].join('\n')}\n</urlset>\n`;
 }

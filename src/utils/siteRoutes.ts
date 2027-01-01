@@ -1,3 +1,4 @@
+import { categoryPageByName, categoryPageByPath, categoryPagePath } from '../data/categoryPages';
 import { normalizeCatalogFilters, type CatalogFilters } from './catalogFilters';
 
 export interface SiteRoute extends CatalogFilters {
@@ -18,6 +19,8 @@ export function parseSiteRoute(pathname: string, search = ''): SiteRoute {
   const path = pathname.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(search);
   let activeTab = Object.keys(PAGE_PATHS).find(tab => PAGE_PATHS[tab] === path) || 'home';
+  const categoryPage = categoryPageByPath(path);
+  if (categoryPage) activeTab = 'shop';
   let quickViewProductId: string | null = null;
   if (path.startsWith('/product/')) {
     try { quickViewProductId = decodeURIComponent(path.slice('/product/'.length)); } catch { /* Malformed URL. */ }
@@ -26,7 +29,7 @@ export function parseSiteRoute(pathname: string, search = ''): SiteRoute {
   return {
     activeTab, quickViewProductId,
     ...normalizeCatalogFilters({
-      selectedCategory: params.get('category') || null,
+      selectedCategory: categoryPage?.category || params.get('category') || null,
       selectedCollection: params.get('collection') || null,
       searchQuery: params.get('q') || '',
       selectedLetter: params.get('letter'),
@@ -39,11 +42,12 @@ export function parseSiteRoute(pathname: string, search = ''): SiteRoute {
 
 export function buildSiteRoute(route: SiteRoute): string {
   const params = new URLSearchParams();
-  const path = route.quickViewProductId ? productPath(route.quickViewProductId) : PAGE_PATHS[route.activeTab] || '/';
+  const categoryPage = route.activeTab === 'shop' && !route.quickViewProductId ? categoryPageByName(route.selectedCategory) : undefined;
+  const path = route.quickViewProductId ? productPath(route.quickViewProductId) : categoryPage ? categoryPagePath(categoryPage) : PAGE_PATHS[route.activeTab] || '/';
   if (route.quickViewProductId && route.activeTab !== 'shop') params.set('page', route.activeTab);
   if (route.quickViewProductId || ['home', 'shop', 'collections', 'gold-price'].includes(route.activeTab)) {
     const filters = normalizeCatalogFilters(route);
-    if (filters.selectedCategory) params.set('category', filters.selectedCategory);
+    if (filters.selectedCategory && !categoryPage) params.set('category', filters.selectedCategory);
     if (filters.selectedCollection) params.set('collection', filters.selectedCollection);
     if (filters.searchQuery) params.set('q', filters.searchQuery);
     if (filters.selectedLetter) params.set('letter', filters.selectedLetter);
