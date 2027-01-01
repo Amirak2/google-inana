@@ -9,11 +9,11 @@ import {
   ShieldCheck,
   ArrowUp,
 } from 'lucide-react';
-import { CATEGORIES_LIST } from '../data/seedData';
+import { CATEGORY_PAGES, categoryPagePath } from '../data/categoryPages';
 import { SnowyFooterEdge } from './ChristmasDecor';
 
 export const Footer: React.FC = () => {
-  const { setActiveTab, openCatalog, settings } = useGoldStore();
+  const { setActiveTab, openCatalog, settings, products } = useGoldStore();
   const { isAdmin } = useAuth();
 
   const scrollToTop = () => {
@@ -82,14 +82,20 @@ export const Footer: React.FC = () => {
           <div className="lg:col-span-3">
             <h4 className="text-sm font-bold text-white mb-4">دسته‌بندی زیورآلات</h4>
             <ul className="space-y-2.5">
-              {CATEGORIES_LIST.slice(0, 6).map((cat) => (
-                <li key={cat}>
-                  <button
-                    onClick={() => handleCategoryClick(cat)}
+              {/* Real links, so search engines can follow them to each category's own page. */}
+              {CATEGORY_PAGES.filter(page => !products.length || products.some(product => product.category === page.category)).map(page => (
+                <li key={page.slug}>
+                  <a
+                    href={categoryPagePath(page)}
+                    onClick={event => {
+                      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                      event.preventDefault();
+                      handleCategoryClick(page.category);
+                    }}
                     className="hover:text-[#F5E8C7] transition-colors"
                   >
-                    {cat}
-                  </button>
+                    {page.heading}
+                  </a>
                 </li>
               ))}
             </ul>

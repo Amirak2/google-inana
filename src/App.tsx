@@ -1,5 +1,5 @@
 import { plainDescription } from './utils/richText';
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationsProvider } from './context/NotificationsContext';
 import { NotificationCenter } from './components/NotificationCenter';
@@ -26,21 +26,27 @@ import { FavoritesView } from './components/FavoritesView';
 const PartnerCalculator = lazy(() => import('./components/PartnerCalculator').then(module => ({ default: module.PartnerCalculator })));
 import { DynamicBackgroundMotion } from './components/DynamicBackgroundMotion';
 import { PAGE_PATHS, productPath } from './utils/siteRoutes';
+import { startContentHere } from './utils/startData';
+import { categoryPageByName, categoryPagePath } from './data/categoryPages';
 
 const MainLayout: React.FC = () => {
-  const { activeTab, setActiveTab, quickViewProduct, setQuickViewProduct, settings } = useGoldStore();
+  const { activeTab, setActiveTab, quickViewProduct, setQuickViewProduct, settings, selectedCategory, products, productsLoading } = useGoldStore();
+  const categoryPage = activeTab === 'shop' ? categoryPageByName(selectedCategory) : undefined;
+  // A product page opened directly keeps the product the server drew until the app can open it.
+  const [startProduct] = useState(() => window.location.pathname.startsWith('/product/') ? startContentHere() : null);
+  const waitingProduct = productsLoading && !products.length ? startProduct : null;
   const { isAdmin, isPartner, currentUser, openAuthModal, loading: authLoading } = useAuth();
 
   useEffect(() => {
     const titles: Record<string, string> = { home: 'اینانا گلد', shop: 'ویترین زیورآلات', 'gold-price': 'نرخ طلا', collections: 'کالکشن‌ها', favorites: 'علاقه‌مندی‌ها', about: 'درباره اینانا', contact: 'تماس با اینانا', admin: 'مدیریت', partner: 'ماشین حساب همکاران' };
-    const title = `${quickViewProduct?.title || titles[activeTab] || 'اینانا گلد'} | INANA GOLD`;
+    const title = `${quickViewProduct?.title || categoryPage?.title || titles[activeTab] || 'اینانا گلد'} | INANA GOLD`;
     const descriptions: Record<string, string> = {
       home: 'خرید آنلاین زیورآلات و طلای ۱۸ عیار از INANA GOLD با محاسبه لحظه‌ای قیمت طلا و طراحی مدرن و اصیل ایرانی.',
       shop: 'ویترین زیورآلات طلای ۱۸ عیار و مروارید اینانا گلد با قیمت روز طلا و امکان خرید آنلاین.',
       'gold-price': 'نرخ لحظه‌ای طلای ۱۸ عیار و محاسبه قیمت زیورآلات اینانا گلد بر اساس قیمت روز.',
       collections: 'کالکشن‌های اینانا گلد: مروارید، ترکیب مروارید و طلا، دریا و حروف اختصاصی طلای ۱۸ عیار.',
     };
-    const description = plainDescription(quickViewProduct?.description).replace(/\s+/g, ' ') || descriptions[activeTab] || `${titles[activeTab] || 'زیورآلات طلا و مروارید'} در گالری اینانا گلد، زیورآلات طلای ۱۸ عیار و مروارید.`;
+    const description = plainDescription(quickViewProduct?.description).replace(/\s+/g, ' ') || categoryPage?.description || descriptions[activeTab] || `${titles[activeTab] || 'زیورآلات طلا و مروارید'} در گالری اینانا گلد، زیورآلات طلای ۱۸ عیار و مروارید.`;
     document.title = title;
     const setMeta = (selector: string, content: string) => document.querySelector(selector)?.setAttribute('content', content);
     setMeta('meta[name="description"]', description);
@@ -48,8 +54,8 @@ const MainLayout: React.FC = () => {
     setMeta('meta[property="og:description"]', description);
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
-    canonical.href = new URL(quickViewProduct ? productPath(quickViewProduct.id) : PAGE_PATHS[activeTab] || '/', window.location.origin).href;
-  }, [activeTab, quickViewProduct?.id, quickViewProduct?.title, quickViewProduct?.description]);
+    canonical.href = new URL(quickViewProduct ? productPath(quickViewProduct.id) : categoryPage ? categoryPagePath(categoryPage) : PAGE_PATHS[activeTab] || '/', window.location.origin).href;
+  }, [activeTab, categoryPage, quickViewProduct?.id, quickViewProduct?.title, quickViewProduct?.description]);
 
   // Strict guard: Ordinary users are never shown the admin panel and are routed to home
   useEffect(() => {
@@ -163,6 +169,12 @@ const MainLayout: React.FC = () => {
           </div>
         )}
       </main>
+
+      {waitingProduct && (
+        <div className="fixed inset-0 z-40 overflow-y-auto bg-[#060B15] px-3 pt-32 pb-24 sm:px-6 lg:px-8">
+          <div className="max-w-7xl mx-auto" dangerouslySetInnerHTML={{ __html: waitingProduct }} />
+        </div>
+      )}
 
       {/* Global Modals & Drawers */}
       <CartDrawer />

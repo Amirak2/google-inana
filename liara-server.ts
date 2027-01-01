@@ -10,7 +10,9 @@ import { imageWidth, optimizeImage } from './server/imageOptimizer';
 import { configureTrustedProxy, normalizeClientIp } from './server/clientIp';
 import { runPostgresRequest } from './server/postgresRequest';
 import { securityHeaders } from './server/securityHeaders';
-import { renderPage, resolvePage, robotsTxt, sitemapXml, startTags } from './server/pageMeta';
+import { categoryRedirect, renderPage, resolvePage, robotsTxt, sitemapXml, startTags } from './server/pageMeta';
+import { pageBody } from './server/pageBody';
+import { buildSiteRoute, parseSiteRoute } from './src/utils/siteRoutes';
 import { compressResponses } from './server/compression';
 import type { StartData } from './src/utils/startData';
 import { startGoldScheduler } from './server/goldScheduler';
@@ -157,10 +159,17 @@ function startData(): StartData | null {
 }
 
 // The public catalog as the API returns it (with today's prices), kept for a minute so
-// page views, previews and the sitemap do not each read the database.
+// page views, previews and the sitemap do not each read the database. Pages take a copy up to ten
+// minutes old at once while a fresh one is fetched behind them; the app then loads live prices itself.
 let catalogCache: { at: number; products: any[] } | null = null;
-async function publicCatalog(): Promise<any[] | null> {
-  if (catalogCache && Date.now() - catalogCache.at < 60_000) return catalogCache.products;
+let catalogRefresh: Promise<any[] | null> | null = null;
+async function publicCatalog(mayBeOlder = false): Promise<any[] | null> {
+  const age = catalogCache ? Date.now() - catalogCache.at : Infinity;
+  if (catalogCache && age < 60_000) return catalogCache.products;
+  catalogRefresh ??= readCatalog().finally(() => { catalogRefresh = null; });
+  return mayBeOlder && catalogCache && age < 600_000 ? catalogCache.products : catalogRefresh;
+}
+async function readCatalog(): Promise<any[] | null> {
   try {
     const body = await publicApi('/api/products');
     const products = Array.isArray(body) ? body : body.products;
@@ -192,8 +201,25 @@ let pageTemplate: string | null = null;
 app.get('*', async (req, res) => {
   try {
     pageTemplate ??= await readFile(path.join(clientDir, 'index.html'), 'utf8');
-    const meta = resolvePage(req.path, req.path.startsWith('/product/') ? await publicCatalog() : null);
-    res.status(meta.status).type('text/html').set('Cache-Control', 'no-cache').send(renderPage(pageTemplate, meta, startTags(req.path, startData() || {}, catalogCache?.products)));
+    const address = new URL(req.originalUrl, 'http://internal');
+    const moved = categoryRedirect(req.path, address.searchParams);
+    if (moved) { res.redirect(301, moved); return; }
+    const pagePath = req.path.replace(/\/+$/, '') || '/';
+    const needsCatalog = /^\/(shop|product)(\/|$)/.test(pagePath);
+    // The home page never waits for the catalog; it takes the copy at hand.
+    if (pagePath === '/') void publicCatalog();
+    let products = needsCatalog ? await publicCatalog(true) : catalogCache?.products || null;
+    let meta = resolvePage(pagePath, products);
+    // A product added a moment ago may be missing from an older copy.
+    if (meta.status === 404 && pagePath.startsWith('/product/')) {
+      products = await publicCatalog();
+      meta = resolvePage(pagePath, products);
+    }
+    const start = startData() || {};
+    // The prepared list is the whole category, so a filtered address starts without it.
+    const filtered = pagePath.startsWith('/shop') && buildSiteRoute(parseSiteRoute(pagePath, address.search)) !== pagePath;
+    const body = meta.status === 200 && !filtered ? pageBody(pagePath, { products, collections: start.collections }) : '';
+    res.status(meta.status).type('text/html').set('Cache-Control', 'no-cache').send(renderPage(pageTemplate, meta, startTags(pagePath, start, products || []), body));
   } catch (error) {
     console.error('Page render failed', error);
     res.sendFile(path.join(clientDir, 'index.html'));
@@ -203,5 +229,6 @@ app.get('*', async (req, res) => {
 const port = Number(process.env.PORT || 3000);
 app.listen(port, '0.0.0.0', () => console.log(`INANA GOLD listening on port ${port}`));
 startData();
+void publicCatalog();
 startGoldScheduler(process.env);
 startSmsScheduler(process.env);
