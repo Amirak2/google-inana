@@ -50,7 +50,7 @@ export const InanaLogo: React.FC<InanaLogoProps> = ({
         }}
       >
         <img
-          src="/inana-logo-gold.png"
+          src={['sm', 'md', 'lg'].includes(size) ? '/inana-logo-gold-192.webp' : '/inana-logo-gold.png'}
           alt="لوگوی گالری طلای اینانا - INANA GOLD"
           className="w-full h-full object-contain pointer-events-none transition-all duration-300"
           style={{

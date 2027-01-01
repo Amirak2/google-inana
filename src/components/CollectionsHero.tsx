@@ -5,7 +5,7 @@ import { CardHolly, ChristmasGreeting, ChristmasHeroDecor } from './ChristmasDec
 import { useGoldStore } from '../context/GoldStoreContext';
 import type { CollectionInfo } from '../types';
 import { collectionCover } from '../utils/collectionCover';
-import { sizedImage } from '../utils/productImages';
+import { coverImageSource } from '../utils/productImages';
 
 /** A thin gold rule with a small diamond in the middle. */
 const Ornament = ({ className = '' }: { className?: string }) => (
@@ -24,7 +24,7 @@ function CollectionCard({ collection, index, cover, tall, christmas, onOpen }: {
       className="group flex h-full min-h-0 w-full flex-col text-right focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] rounded-[28px]">
       <span className={`relative block w-full overflow-hidden rounded-[28px] border border-[#D4AF37]/30 bg-white shadow-[0_18px_40px_-28px_rgba(90,66,10,0.55)] transition-[border-color,box-shadow] duration-500 group-hover:border-[#D4AF37]/70 group-hover:shadow-[0_24px_50px_-26px_rgba(90,66,10,0.7)] aspect-square sm:aspect-[4/5] lg:aspect-auto lg:flex-1 lg:min-h-0`}>
         {cover
-          ? <img src={sizedImage(cover, tall ? 960 : 640)} alt="" loading={index < 2 ? 'eager' : 'lazy'} decoding="async" draggable={false} referrerPolicy="no-referrer"
+          ? <img {...coverImageSource(cover, index === 0)} alt="" loading={index < 2 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : undefined} decoding="async" draggable={false} referrerPolicy="no-referrer"
               className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-[1200ms] ease-out group-hover:scale-105" />
           : <span className="absolute inset-0 flex items-center justify-center font-serif-brand text-4xl tracking-[0.2em] text-[#D4AF37]" dir="ltr">INANA</span>}
         {christmas && <CardHolly className="left-2 top-2 h-8 w-11" />}
@@ -64,7 +64,7 @@ export const CollectionsHero: React.FC = () => {
       <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-5 sm:gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
         {/* Brand */}
         <div className="flex flex-col items-center text-center lg:col-span-4">
-          <img src="/inana-logo-gold.png" alt="لوگوی اینانا گلد" width={88} height={88} draggable={false}
+          <img src="/inana-logo-gold-192.webp" alt="لوگوی اینانا گلد" width={88} height={88} draggable={false}
             className="hidden object-contain sm:block sm:h-20 sm:w-20" />
           {yalda && <YaldaGreeting />}
           {christmas && <ChristmasGreeting />}
@@ -97,7 +97,7 @@ export const CollectionsHero: React.FC = () => {
           </div>
           <ul aria-label="کالکشن‌ها" className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:-mx-6 sm:px-6 lg:hidden">
             {loading
-              ? [0, 1].map(key => <li key={key} className="w-[62%] shrink-0 sm:w-[46%]"><span className="block aspect-square animate-pulse rounded-[28px] bg-[#0B152B]" /></li>)
+              ? [0, 1].map(key => <li key={key} className="w-[62%] shrink-0 sm:w-[46%]"><span className="block aspect-square animate-pulse rounded-[28px] bg-[#0B152B]" /><span className="mt-3 block h-[4.25rem]" /></li>)
               : collections.map((collection, index) => (
                 <li key={collection.id} className="w-[62%] shrink-0 snap-start sm:w-[46%]">
                   <CollectionCard collection={collection} index={index} cover={collectionCover(collection, products)} christmas={christmas} onOpen={() => open(collection.name)} />

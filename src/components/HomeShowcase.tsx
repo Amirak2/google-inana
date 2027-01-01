@@ -12,7 +12,7 @@ const ROW_SIZE = 8;
 // row per collection with a link to the full collection. The complete catalog lives on
 // the shop page, so visitors reach the trust sections below without endless scrolling.
 export const HomeShowcase: React.FC = () => {
-  const { products, collections, goldPrice, settings, openCatalog } = useGoldStore();
+  const { products, productsLoading, collections, goldPrice, settings, openCatalog } = useGoldStore();
   const browsable = sortCatalogProducts(filterCatalogProducts(products, DEFAULT_CATALOG_FILTERS), 'newest', goldPrice.pricePerGram, settings);
   const inStock = browsable.filter(product => productAvailability(product) > 0);
   const show = (filters: Parameters<typeof openCatalog>[0]) => { openCatalog(filters); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -30,7 +30,7 @@ export const HomeShowcase: React.FC = () => {
   return (
     <section id="home-showcase" className="inana-glass-backdrop w-full max-w-full py-10 sm:py-14">
       <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 space-y-10 sm:space-y-12">
-        <nav aria-label="کالکشن‌ها" className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+        <nav aria-label="کالکشن‌ها" className="flex min-h-11 gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
           {collections.map(collection => (
             <button key={collection.id} type="button" onClick={() => show({ selectedCollection: collection.name })}
               className="shrink-0 min-h-10 px-4 rounded-full border border-[#D4AF37]/35 bg-[#0B152B] text-sm text-[#E6CA65] hover:border-[#D4AF37] transition-colors">
@@ -38,6 +38,16 @@ export const HomeShowcase: React.FC = () => {
             </button>
           ))}
         </nav>
+
+        {/* Holds the place of the first rows while products load, so nothing below jumps. */}
+        {productsLoading && products.length === 0 && [0, 1].map(row => (
+          <div key={row} aria-hidden="true" className="animate-pulse">
+            <div className="mb-4 h-7 w-32 rounded-lg bg-[#0B152B] sm:h-8" />
+            <div className="flex gap-3 overflow-hidden pb-2 sm:gap-4">
+              {[0, 1, 2, 3, 4].map(card => <div key={card} className="h-[22rem] w-[44vw] max-w-[220px] shrink-0 rounded-3xl bg-[#0B152B] sm:h-[26rem] sm:w-56" />)}
+            </div>
+          </div>
+        ))}
 
         {rows.map(row => (
           <div key={row.key}>

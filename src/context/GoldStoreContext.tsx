@@ -1,3 +1,4 @@
+import { readStartData } from '../utils/startData';
 import { readApiResponse } from '../utils/apiResponse';
 import type { ProductUpdates } from '../utils/adminProductForm';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -90,13 +91,14 @@ const GoldStoreContext = createContext<GoldStoreContextType | undefined>(undefin
 
 export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser, loading: authLoading } = useAuth();
+  const [startData] = useState(readStartData);
   const [goldPrice, setGoldPrice] = useState<GoldPriceData>(initialGoldPrice);
-  const [settings, setSettings] = useState<PricingSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<PricingSettings>(() => ({ ...DEFAULT_SETTINGS, ...startData.settings }));
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState<string | null>(null);
   // Filled from the server (the admin edits them); the built-in list is only a fallback if that fails.
-  const [collections, setCollections] = useState<CollectionInfo[]>([]);
+  const [collections, setCollections] = useState<CollectionInfo[]>(startData.collections || []);
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem('inana_cart');
@@ -230,20 +232,19 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setIsLoading(true);
       setProductsLoading(true);
       setProductsError(null);
+      // All three are asked for at once; the collections and settings do not wait for the long product list.
+      const optional = (url: string) => fetch(url).then(res => (res.ok ? res.json() : null)).catch(() => null);
+      const extras = Promise.all([optional('/api/collections'), optional('/api/settings')]).then(([cols, sets]) => {
+        setCollections(previous => (Array.isArray(cols) ? cols : previous.length ? previous : INITIAL_COLLECTIONS));
+        if (sets) setSettings(sets);
+      });
       const res = await fetch('/api/products');
       if (!res.ok) throw new Error('دریافت محصولات انجام نشد.');
       const data = await res.json();
       if (!Array.isArray(data)) throw new Error('پاسخ محصولات معتبر نیست.');
       setProducts(data);
       setProductsLoading(false);
-      const colRes = await fetch('/api/collections');
-      const cols = colRes.ok ? await colRes.json().catch(() => null) : null;
-      setCollections(Array.isArray(cols) ? cols : INITIAL_COLLECTIONS);
-      const setRes = await fetch('/api/settings');
-      if (setRes.ok) {
-        const sets = await setRes.json();
-        setSettings(sets);
-      }
+      await extras;
     } catch (err) {
       setProductsError('دریافت اطلاعات فروشگاه انجام نشد. دوباره تلاش کنید.');
       console.warn('Failed to load store data', err);
