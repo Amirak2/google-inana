@@ -1,5 +1,9 @@
 import { PAGE_PATHS, productPath } from '../src/utils/siteRoutes';
 import { plainDescription } from '../src/utils/richText';
+import { collectionCover } from '../src/utils/collectionCover';
+import { coverImageSource } from '../src/utils/productImages';
+import { START_DATA_ID, type StartData } from '../src/utils/startData';
+import type { Product } from '../src/types';
 
 // Link previews (Instagram, Telegram, WhatsApp) and search engines read the HTML the
 // server sends and never run the app, so each page's title, description and picture
@@ -87,8 +91,20 @@ export function resolvePage(pathname: string, products: CatalogProduct[] | null)
   return product ? productMeta(product, productPath(product.id)) : missing;
 }
 
+/** Lets the browser start on the data and the first photo at once, instead of after the app has loaded. */
+export function startTags(path: string, start: StartData, products: CatalogProduct[] = []): string {
+  const first = path === '/' ? start.collections?.[0] : undefined;
+  const cover = first && collectionCover(first, products as Product[]);
+  const image = cover && coverImageSource(cover, true);
+  return [
+    image ? `<link rel="preload" as="image" href="${escapeHtml(image.src)}"${image.srcSet ? ` imagesrcset="${escapeHtml(image.srcSet)}" imagesizes="${escapeHtml(image.sizes)}"` : ''} fetchpriority="high" referrerpolicy="no-referrer" />` : '',
+    '<link rel="preload" as="fetch" href="/api/products" crossorigin="anonymous" />',
+    `<script type="application/json" id="${START_DATA_ID}">${JSON.stringify(start).replace(/</g, '\\u003c')}</script>`,
+  ].filter(Boolean).join('\n    ');
+}
+
 /** Writes one page's preview information into the built HTML shell. */
-export function renderPage(template: string, meta: PageMeta): string {
+export function renderPage(template: string, meta: PageMeta, head = ''): string {
   const url = `${SITE_ORIGIN}${meta.path}`;
   const replaceContent = (html: string, attribute: string, value: string) =>
     html.replace(new RegExp(`(<meta ${attribute} content=")[^"]*(")`), (_match, before, after) => `${before}${escapeHtml(value)}${after}`);
@@ -104,12 +120,15 @@ export function renderPage(template: string, meta: PageMeta): string {
     meta.noindex ? '<meta name="robots" content="noindex" />' : `<link rel="canonical" href="${escapeHtml(url)}" />`,
     // "<" is escaped so product text can never close the script element.
     meta.jsonLd ? `<script type="application/ld+json">${JSON.stringify(meta.jsonLd).replace(/</g, '\\u003c')}</script>` : '',
+    head,
   ].filter(Boolean).join('\n    ');
   return html.replace('</head>', () => `  ${extra}\n  </head>`);
 }
 
 export function robotsTxt(): string {
-  return ['User-agent: *', 'Allow: /', 'Disallow: /admin', 'Disallow: /partner', 'Disallow: /favorites', 'Disallow: /api/', '', `Sitemap: ${SITE_ORIGIN}/sitemap.xml`, ''].join('\n');
+  return ['User-agent: *', 'Allow: /', 'Disallow: /admin', 'Disallow: /partner', 'Disallow: /favorites', 'Disallow: /api/',
+    // Google draws the shop from these; without them it sees pages with no products.
+    'Allow: /api/products', 'Allow: /api/collections', 'Allow: /api/settings', 'Allow: /api/gold-price', 'Allow: /api/gold-history', '', `Sitemap: ${SITE_ORIGIN}/sitemap.xml`, ''].join('\n');
 }
 
 export function sitemapXml(products: CatalogProduct[]): string {

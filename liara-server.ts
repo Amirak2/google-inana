@@ -10,7 +10,9 @@ import { imageWidth, optimizeImage } from './server/imageOptimizer';
 import { configureTrustedProxy, normalizeClientIp } from './server/clientIp';
 import { runPostgresRequest } from './server/postgresRequest';
 import { securityHeaders } from './server/securityHeaders';
-import { renderPage, resolvePage, robotsTxt, sitemapXml } from './server/pageMeta';
+import { renderPage, resolvePage, robotsTxt, sitemapXml, startTags } from './server/pageMeta';
+import { compressResponses } from './server/compression';
+import type { StartData } from './src/utils/startData';
 import { startGoldScheduler } from './server/goldScheduler';
 import { startSmsScheduler } from './server/smsOutbox';
 import { PEARL_PRODUCTS, PEARL_GOLD_PRODUCTS, LETTER_PRODUCTS, SEA_PRODUCTS, UNCOLLECTED_GOLD_PRODUCTS, BULLION_PRODUCTS, GUIDING_STAR_PHOTOS } from './src/data/seedData';
@@ -18,6 +20,7 @@ import { PEARL_PRODUCTS, PEARL_GOLD_PRODUCTS, LETTER_PRODUCTS, SEA_PRODUCTS, UNC
 const app = express();
 app.disable('x-powered-by');
 app.use(securityHeaders);
+app.use(compressResponses());
 configureTrustedProxy(app, process.env.TRUSTED_PROXY_CIDRS);
 // One address for the site: www goes to the bare domain, so search engines see no duplicate.
 app.use((req, res, next) => {
@@ -60,7 +63,7 @@ async function handleRequest(req: express.Request, res: express.Response): Promi
         ? await optimizeImage(id, data, media.contentType, req.get('accept'), imageWidth(req.query.w), previewFormat(req.query.f))
         : { data, contentType: media.contentType };
       res.set('Content-Type', image.contentType);
-      res.set('Cache-Control', media.public ? 'public, max-age=86400' : 'private, no-store');
+      res.set('Cache-Control', media.public ? 'public, max-age=604800' : 'private, no-store');
       if (media.public) res.set('Vary', 'Accept');
       res.set('X-Content-Type-Options', 'nosniff');
       res.send(image.data);
@@ -94,6 +97,8 @@ async function handleRequest(req: express.Request, res: express.Response): Promi
   }
 }
 
+// Search engines may read the public data to draw pages, but must not list it as a page.
+app.use('/api', (_req, res, next) => { res.set('X-Robots-Tag', 'noindex'); next(); });
 app.all(['/api/*', '/media/*'], (req, res) => { void handleRequest(req, res); });
 
 // Preserve existing product URLs while serving their bytes from the private bucket.
@@ -117,7 +122,7 @@ app.get(['/products/pearls/:filename', '/products/letters/:filename', '/products
     const contentType = req.params.filename.endsWith('.webp') ? 'image/webp' : req.params.filename.endsWith('.jpeg') ? 'image/jpeg' : 'image/png';
     const image = await optimizeImage(req.path, data, contentType, req.get('accept'), imageWidth(req.query.w), previewFormat(req.query.f));
     res.set('Content-Type', image.contentType);
-    res.set('Cache-Control', 'public, max-age=86400');
+    res.set('Cache-Control', 'public, max-age=604800');
     res.set('Vary', 'Accept');
     res.set('X-Content-Type-Options', 'nosniff');
     res.send(image.data);
@@ -129,18 +134,37 @@ app.get(['/products/pearls/:filename', '/products/letters/:filename', '/products
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const clientDir = path.join(currentDir, 'client');
 
+async function publicApi(apiPath: string): Promise<any> {
+  const request = new Request(`http://internal${apiPath}`);
+  const response = await runPostgresRequest('GET', apiPath, { ...process.env, NODE_ENV: 'production' },
+    (snapshot, requestEnv) => createApp(snapshot, requestEnv).fetch(request.clone(), { clientIp: 'internal' }));
+  if (!response.ok) throw new Error(`${apiPath} unavailable`);
+  return response.json();
+}
+
+// Collections and settings written into every page. A page never waits for them: it gets the
+// last copy, and a copy older than a minute is renewed in the background. The app then checks again itself.
+let startCache: { at: number; data: StartData } | null = null;
+let startRefresh: Promise<void> | null = null;
+function startData(): StartData | null {
+  if (!startRefresh && (!startCache || Date.now() - startCache.at > 60_000)) {
+    startRefresh = Promise.all([publicApi('/api/collections'), publicApi('/api/settings')])
+      .then(([collections, settings]) => { startCache = { at: Date.now(), data: { collections, settings } }; })
+      .catch(error => console.error('Start data for pages failed', error))
+      .finally(() => { startRefresh = null; });
+  }
+  return startCache?.data || null;
+}
+
 // The public catalog as the API returns it (with today's prices), kept for a minute so
 // page views, previews and the sitemap do not each read the database.
 let catalogCache: { at: number; products: any[] } | null = null;
 async function publicCatalog(): Promise<any[] | null> {
   if (catalogCache && Date.now() - catalogCache.at < 60_000) return catalogCache.products;
   try {
-    const request = new Request('http://internal/api/products');
-    const response = await runPostgresRequest('GET', '/api/products', { ...process.env, NODE_ENV: 'production' },
-      (snapshot, requestEnv) => createApp(snapshot, requestEnv).fetch(request.clone(), { clientIp: 'internal' }));
-    const body = await response.json();
+    const body = await publicApi('/api/products');
     const products = Array.isArray(body) ? body : body.products;
-    if (!response.ok || !Array.isArray(products)) throw new Error('Catalog unavailable');
+    if (!Array.isArray(products)) throw new Error('Catalog unavailable');
     catalogCache = { at: Date.now(), products };
     return products;
   } catch (error) {
@@ -156,6 +180,8 @@ app.get('/sitemap.xml', async (_req, res) => {
   res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(sitemapXml(products));
 });
 
+// Built files carry a fingerprint in their names, so a browser may keep them for good.
+app.use('/assets', express.static(path.join(clientDir, 'assets'), { maxAge: '1y', immutable: true, index: false }));
 app.use(express.static(clientDir, { maxAge: '1d', index: false }));
 // Missing files answer 404 instead of the app shell.
 app.get(/^(?!\/product\/).*\.[a-z0-9]{2,5}$/i, (_req, res) => { res.sendStatus(404); });
@@ -167,7 +193,7 @@ app.get('*', async (req, res) => {
   try {
     pageTemplate ??= await readFile(path.join(clientDir, 'index.html'), 'utf8');
     const meta = resolvePage(req.path, req.path.startsWith('/product/') ? await publicCatalog() : null);
-    res.status(meta.status).type('text/html').set('Cache-Control', 'no-cache').send(renderPage(pageTemplate, meta));
+    res.status(meta.status).type('text/html').set('Cache-Control', 'no-cache').send(renderPage(pageTemplate, meta, startTags(req.path, startData() || {}, catalogCache?.products)));
   } catch (error) {
     console.error('Page render failed', error);
     res.sendFile(path.join(clientDir, 'index.html'));
@@ -176,5 +202,6 @@ app.get('*', async (req, res) => {
 
 const port = Number(process.env.PORT || 3000);
 app.listen(port, '0.0.0.0', () => console.log(`INANA GOLD listening on port ${port}`));
+startData();
 startGoldScheduler(process.env);
 startSmsScheduler(process.env);
