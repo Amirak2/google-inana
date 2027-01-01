@@ -13,7 +13,7 @@ import { CATEGORY_PAGES, categoryPagePath } from '../data/categoryPages';
 import { SnowyFooterEdge } from './ChristmasDecor';
 
 export const Footer: React.FC = () => {
-  const { setActiveTab, openCatalog, settings, products } = useGoldStore();
+  const { setActiveTab, openCatalog, settings, products, showBlog } = useGoldStore();
   const { isAdmin } = useAuth();
 
   const scrollToTop = () => {
@@ -138,6 +138,20 @@ export const Footer: React.FC = () => {
                   کالکشن‌های اختصاصی
                 </button>
               </li>
+              {showBlog && <li>
+                <a
+                  href="/blog"
+                  onClick={event => {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    setActiveTab('blog');
+                    scrollToTop();
+                  }}
+                  className="hover:text-[#F5E8C7] transition-colors"
+                >
+                  بلاگ
+                </a>
+              </li>}
               <li>
                 <button
                   onClick={() => {

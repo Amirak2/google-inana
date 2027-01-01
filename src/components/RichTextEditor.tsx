@@ -10,8 +10,8 @@ const STYLES: { tag: Style; label: string; className: string }[] = [
 ];
 
 /** Large description box: titles, bold, lists and links look here the way customers see them. */
-export function RichTextEditor({ value, onChange, labelId, disabled = false }: {
-  value: string; onChange: (value: string) => void; labelId: string; disabled?: boolean;
+export function RichTextEditor({ value, onChange, labelId, placeholder = 'توضیحات محصول را اینجا بنویسید…', disabled = false }: {
+  value: string; onChange: (value: string) => void; labelId: string; placeholder?: string; disabled?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const shown = useRef<string | null>(null);
@@ -139,7 +139,7 @@ export function RichTextEditor({ value, onChange, labelId, disabled = false }: {
 
   return (
     <div>
-      <div role="toolbar" aria-label="ابزار نوشتن توضیحات" className="flex flex-wrap items-center gap-1.5 mb-2">
+      <div role="toolbar" aria-label="ابزار نوشتن متن" className="flex flex-wrap items-center gap-1.5 mb-2">
         {STYLES.map(({ tag, label, className }) => (
           <button key={tag} type="button" onMouseDown={keep} onClick={() => applyStyle(tag)} aria-pressed={active.style === tag && !active.list} className={`${button(active.style === tag && !active.list)} ${className}`}>{label}</button>
         ))}
@@ -172,7 +172,7 @@ export function RichTextEditor({ value, onChange, labelId, disabled = false }: {
         aria-labelledby={labelId}
         dir="rtl"
         data-empty={!value.trim()}
-        data-placeholder="توضیحات محصول را اینجا بنویسید…"
+        data-placeholder={placeholder}
         onFocus={() => run('defaultParagraphSeparator', 'p')}
         onInput={emit}
         onPaste={paste}

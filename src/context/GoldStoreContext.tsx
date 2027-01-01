@@ -69,6 +69,11 @@ interface GoldStoreContextType extends CatalogFilters {
   saveCollection: (collection: Partial<CollectionInfo>) => Promise<CollectionInfo>;
   deleteCollection: (id: string) => Promise<void>;
   reorderCollections: (ids: string[]) => Promise<void>;
+  /** The article open in the blog, by the last part of its address. */
+  articleSlug?: string;
+  openArticle: (slug: string) => void;
+  /** The menus show the blog once it has an article. */
+  showBlog: boolean;
 }
 
 const initialGoldPrice: GoldPriceData = {
@@ -134,8 +139,15 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [quickViewProductId, setQuickViewProductId] = useState<string | null>(initialNavigation.quickViewProductId);
   const quickViewProduct = products.find(product => product.id === quickViewProductId) || null;
   const setQuickViewProduct = (product: Product | null) => setQuickViewProductId(product?.id || null);
+  const [articleSlug, setArticleSlug] = useState<string | undefined>(initialNavigation.articleSlug);
+  const openArticle = (slug: string) => {
+    setActiveTabState('blog');
+    setArticleSlug(slug);
+    setQuickViewProductId(null);
+  };
   const setActiveTab = (tab: string) => {
     setActiveTabState(tab);
+    setArticleSlug(undefined);
     setQuickViewProductId(null);
   };
   const openCatalog = (filters: Partial<CatalogFilters> = {}) => {
@@ -147,18 +159,19 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const lastRoute = useRef<string | null>(null);
 
   useEffect(() => {
-    const route = buildSiteRoute({ activeTab, ...catalogFilters, quickViewProductId });
+    const route = buildSiteRoute({ activeTab, ...catalogFilters, quickViewProductId, articleSlug });
     if (lastRoute.current === route) return;
     if (lastRoute.current === null) window.history.replaceState(null, '', route);
     else window.history.pushState(null, '', route);
     lastRoute.current = route;
-  }, [activeTab, catalogFilters, quickViewProductId]);
+  }, [activeTab, catalogFilters, quickViewProductId, articleSlug]);
 
   useEffect(() => {
     const restoreRoute = () => {
       const route = parseSiteRoute(window.location.pathname, window.location.search);
       lastRoute.current = buildSiteRoute(route);
       setActiveTabState(route.activeTab);
+      setArticleSlug(route.articleSlug);
       setCatalogFilters(normalizeCatalogFilters(route));
       setQuickViewProductId(route.quickViewProductId);
     };
@@ -519,6 +532,9 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         saveCollection,
         deleteCollection,
         reorderCollections,
+        articleSlug,
+        openArticle,
+        showBlog: Boolean(startData.hasArticles) || activeTab === 'blog',
       }}
     >
       {favoriteError && <div role="alert" className="fixed top-20 inset-x-4 z-[200] mx-auto max-w-lg rounded-xl bg-rose-950 text-white p-3 text-sm shadow-lg flex gap-3 justify-between"><span>{favoriteError}</span><button type="button" aria-label="بستن پیام" onClick={() => setFavoriteError(null)}>×</button></div>}

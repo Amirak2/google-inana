@@ -1,14 +1,17 @@
 import { categoryPageByName, categoryPageByPath, categoryPagePath } from '../data/categoryPages';
+import { blogPath, blogSlugOf } from './blog';
 import { normalizeCatalogFilters, type CatalogFilters } from './catalogFilters';
 
 export interface SiteRoute extends CatalogFilters {
   activeTab: string;
   quickViewProductId: string | null;
+  /** The open article; only set inside the blog. */
+  articleSlug?: string;
 }
 
 export const PAGE_PATHS: Record<string, string> = {
   home: '/', shop: '/shop', 'gold-price': '/gold-price', collections: '/collections',
-  favorites: '/favorites', about: '/about', contact: '/contact', admin: '/admin', partner: '/partner',
+  favorites: '/favorites', about: '/about', contact: '/contact', blog: '/blog', admin: '/admin', partner: '/partner',
 };
 
 export function productPath(id: string): string {
@@ -22,12 +25,15 @@ export function parseSiteRoute(pathname: string, search = ''): SiteRoute {
   const categoryPage = categoryPageByPath(path);
   if (categoryPage) activeTab = 'shop';
   let quickViewProductId: string | null = null;
+  let articleSlug = blogSlugOf(path);
+  if (articleSlug) activeTab = 'blog';
   if (path.startsWith('/product/')) {
     try { quickViewProductId = decodeURIComponent(path.slice('/product/'.length)); } catch { /* Malformed URL. */ }
     activeTab = Object.hasOwn(PAGE_PATHS, params.get('page') || '') ? params.get('page')! : 'shop';
+    if (activeTab === 'blog') articleSlug = params.get('article');
   }
   return {
-    activeTab, quickViewProductId,
+    activeTab, quickViewProductId, ...(articleSlug ? { articleSlug } : {}),
     ...normalizeCatalogFilters({
       selectedCategory: categoryPage?.category || params.get('category') || null,
       selectedCollection: params.get('collection') || null,
@@ -43,8 +49,10 @@ export function parseSiteRoute(pathname: string, search = ''): SiteRoute {
 export function buildSiteRoute(route: SiteRoute): string {
   const params = new URLSearchParams();
   const categoryPage = route.activeTab === 'shop' && !route.quickViewProductId ? categoryPageByName(route.selectedCategory) : undefined;
-  const path = route.quickViewProductId ? productPath(route.quickViewProductId) : categoryPage ? categoryPagePath(categoryPage) : PAGE_PATHS[route.activeTab] || '/';
+  const path = route.quickViewProductId ? productPath(route.quickViewProductId) : categoryPage ? categoryPagePath(categoryPage)
+    : route.activeTab === 'blog' && route.articleSlug ? blogPath(route.articleSlug) : PAGE_PATHS[route.activeTab] || '/';
   if (route.quickViewProductId && route.activeTab !== 'shop') params.set('page', route.activeTab);
+  if (route.quickViewProductId && route.activeTab === 'blog' && route.articleSlug) params.set('article', route.articleSlug);
   if (route.quickViewProductId || ['home', 'shop', 'collections', 'gold-price'].includes(route.activeTab)) {
     const filters = normalizeCatalogFilters(route);
     if (filters.selectedCategory && !categoryPage) params.set('category', filters.selectedCategory);

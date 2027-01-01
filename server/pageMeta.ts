@@ -6,6 +6,8 @@ import { START_DATA_ID, type StartData } from '../src/utils/startData';
 import type { Product } from '../src/types';
 import { CATEGORY_PAGES, categoryPageByName, categoryPageByPath, categoryPagePath } from '../src/data/categoryPages';
 import { shownProducts } from './pageBody';
+import { postAt } from './blog';
+import { BLOG_HEADING, blogPath, blogSlugOf, type BlogPost } from '../src/utils/blog';
 
 // Link previews (Instagram, Telegram, WhatsApp) and search engines read the HTML the
 // server sends and never run the app, so each page's title, description and picture
@@ -20,7 +22,7 @@ export interface PageMeta {
   description: string;
   image: string;
   path: string;
-  type: 'website' | 'product';
+  type: 'website' | 'product' | 'article';
   noindex?: boolean;
   jsonLd?: Record<string, unknown>;
   /** The way from the home page to this page, for search results. */
@@ -41,6 +43,7 @@ const PAGES: Record<string, { title: string; description: string; noindex?: bool
   collections: { title: `کالکشن‌ها | ${BRAND}`, description: 'کالکشن‌های اینانا گلد: مروارید، ترکیب مروارید و طلا، دریا و حروف اختصاصی طلای ۱۸ عیار.' },
   about: { title: `درباره اینانا | ${BRAND}`, description: 'درباره اینانا در گالری اینانا گلد، زیورآلات طلای ۱۸ عیار و مروارید.' },
   contact: { title: `تماس با اینانا | ${BRAND}`, description: 'تماس با اینانا در گالری اینانا گلد، زیورآلات طلای ۱۸ عیار و مروارید.' },
+  blog: { title: `بلاگ طلا و مروارید | ${BRAND}`, description: 'راهنمای خرید و نگهداری طلا و مروارید در بلاگ اینانا گلد.' },
   favorites: { title: `علاقه‌مندی‌ها | ${BRAND}`, description: HOME_DESCRIPTION, noindex: true },
   admin: { title: `مدیریت | ${BRAND}`, description: HOME_DESCRIPTION, noindex: true },
   partner: { title: `ماشین حساب همکاران | ${BRAND}`, description: HOME_DESCRIPTION, noindex: true },
@@ -88,11 +91,34 @@ function productMeta(product: CatalogProduct, path: string): PageMeta {
   };
 }
 
-/** Decides what a requested address is: a known page, a product, or nothing (404). */
-export function resolvePage(pathname: string, products: CatalogProduct[] | null): PageMeta {
+function articleMeta(post: BlogPost): PageMeta {
+  const path = blogPath(post.slug), image = previewImage(post.coverImage);
+  const description = oneLine(post.seoDescription || post.summary);
+  const publisher = { '@type': 'Organization', name: BRAND, url: `${SITE_ORIGIN}/`, logo: `${SITE_ORIGIN}/icon-512.png` };
+  return {
+    status: 200, type: 'article', path, title: `${post.seoTitle || post.title} | ${BRAND}`, description, image,
+    trail: [{ name: 'بلاگ', path: '/blog' }, { name: post.title, path }],
+    jsonLd: {
+      '@context': 'https://schema.org', '@type': 'BlogPosting', headline: post.title, description, image: [image], inLanguage: 'fa-IR',
+      mainEntityOfPage: SITE_ORIGIN + path, datePublished: post.publishedAt, dateModified: post.updatedAt, author: publisher, publisher,
+    },
+  };
+}
+
+/** Decides what a requested address is: a known page, a product, an article, or nothing (404). */
+export function resolvePage(pathname: string, products: CatalogProduct[] | null, posts: BlogPost[] | null = null): PageMeta {
   const path = pathname.replace(/\/+$/, '') || '/';
   const missing: PageMeta = { status: 404, type: 'website', path, title: `صفحه پیدا نشد | ${BRAND}`, description: HOME_DESCRIPTION, image: DEFAULT_IMAGE, noindex: true };
   const tab = Object.keys(PAGE_PATHS).find(key => PAGE_PATHS[key] === path);
+  // An empty blog stays open to visitors, but is not offered to search engines.
+  if (tab === 'blog') return { status: 200, type: 'website', path, image: DEFAULT_IMAGE, ...PAGES.blog, noindex: posts?.length === 0, trail: [{ name: BLOG_HEADING, path }] };
+  const slug = blogSlugOf(path);
+  if (slug) {
+    // If the articles could not be read, the page still opens with the general preview.
+    if (!posts) return { status: 200, type: 'website', path, image: DEFAULT_IMAGE, ...PAGES.blog };
+    const post = postAt(posts, slug);
+    return post ? articleMeta(post) : missing;
+  }
   if (tab) return { status: 200, type: 'website', path, image: DEFAULT_IMAGE, ...PAGES[tab], ...(tab === 'home' ? { jsonLd: SHOP_LD } : {}) };
   const category = categoryPageByPath(path);
   if (category) {
@@ -116,6 +142,13 @@ export function resolvePage(pathname: string, products: CatalogProduct[] | null)
   if (!products) return { status: 200, type: 'website', path, image: DEFAULT_IMAGE, ...PAGES.shop };
   const product = products.find(item => item.id === id);
   return product ? productMeta(product, productPath(product.id)) : missing;
+}
+
+/** The present address of an article asked for by an earlier one. */
+export function blogRedirect(path: string, posts: BlogPost[] | null): string | null {
+  const slug = blogSlugOf(path);
+  const post = slug && posts ? postAt(posts, slug) : undefined;
+  return post && post.slug !== slug ? blogPath(post.slug) : null;
 }
 
 /** The old filter address of a category that now has its own page, e.g. /shop?category=… → /shop/gold-bars. */
@@ -171,14 +204,15 @@ export function renderPage(template: string, meta: PageMeta, head = '', body = '
 export function robotsTxt(): string {
   return ['User-agent: *', 'Allow: /', 'Disallow: /admin', 'Disallow: /partner', 'Disallow: /favorites', 'Disallow: /api/',
     // Google draws the shop from these; without them it sees pages with no products.
-    'Allow: /api/products', 'Allow: /api/collections', 'Allow: /api/settings', 'Allow: /api/gold-price', 'Allow: /api/gold-history', '', `Sitemap: ${SITE_ORIGIN}/sitemap.xml`, ''].join('\n');
+    'Allow: /api/products', 'Allow: /api/collections', 'Allow: /api/settings', 'Allow: /api/gold-price', 'Allow: /api/gold-history', 'Allow: /api/blog', '', `Sitemap: ${SITE_ORIGIN}/sitemap.xml`, ''].join('\n');
 }
 
-export function sitemapXml(products: CatalogProduct[]): string {
+export function sitemapXml(products: CatalogProduct[], posts: BlogPost[] = []): string {
   const day = (iso?: string) => (iso && !Number.isNaN(Date.parse(iso)) ? new Date(iso).toISOString().slice(0, 10) : '');
   const entry = (path: string, lastmod = '') => `  <url><loc>${escapeHtml(SITE_ORIGIN + path)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`;
-  const pages = Object.keys(PAGE_PATHS).filter(tab => !PAGES[tab]?.noindex).map(tab => entry(PAGE_PATHS[tab]));
+  const pages = Object.keys(PAGE_PATHS).filter(tab => !PAGES[tab]?.noindex && (tab !== 'blog' || posts.length)).map(tab => entry(PAGE_PATHS[tab]));
   const categories = CATEGORY_PAGES.filter(page => products.some(product => product.category === page.category)).map(page => entry(categoryPagePath(page)));
+  const articles = posts.map(post => entry(blogPath(post.slug), day(post.updatedAt)));
   const items = products.map(product => entry(productPath(product.id), day(product.updatedAt || product.createdAt)));
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...pages, ...categories, ...items].join('\n')}\n</urlset>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...pages, ...categories, ...articles, ...items].join('\n')}\n</urlset>\n`;
 }

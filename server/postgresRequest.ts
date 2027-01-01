@@ -41,6 +41,7 @@ async function clearFailedOtp(sms: Sms, load: typeof PostgresStore.load) {
 export function requestBuckets(pathname: string): string[] {
   const buckets = ['products', 'migrations', 'market', 'settings', 'collections', 'users', 'logs', 'revoked', 'rateLimits', 'media', 'phoneClaims'];
   if (pathname.startsWith('/api/auth/')) buckets.push('otp', 'phoneOtp');
+  if (/^\/api\/(admin\/)?blog(\/|$)/.test(pathname)) buckets.push('posts');
   if (pathname === '/api/admin/uploads') buckets.push('uploads');
   if (pathname.includes('/favorites')) buckets.push('favorites');
   if (/^\/api\/(notifications|orders|admin)(\/|$)/.test(pathname)) buckets.push('notifications', 'notificationReads');
@@ -60,7 +61,7 @@ export async function runPostgresRequest(
   const externalize = dependencies.externalize || externalizeImages;
   const migrate = dependencies.migrate || migrateInlineMedia;
   const writable = requestWrites(method, pathname);
-  const publicRead = !writable && ['/api/collections', '/api/settings'].includes(pathname);
+  const publicRead = !writable && (['/api/collections', '/api/settings'].includes(pathname) || /^\/api\/blog(\/|$)/.test(pathname));
   const marketFetch = cachedMarketFetch();
   for (let attempt = 0; attempt < 4; attempt++) {
     const store = await load(writable, publicRead, requestBuckets(pathname));

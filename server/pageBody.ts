@@ -6,6 +6,7 @@ import { sizedImage } from '../src/utils/productImages';
 import { productAvailability } from '../src/utils/productVariants';
 import { parseRichText, spansToHtml } from '../src/utils/richText';
 import { productPath } from '../src/utils/siteRoutes';
+import { articleHtml, blogCard, blogCardsHtml, blogHeadingHtml, blogSlugOf, type BlogPost } from '../src/utils/blog';
 
 // The words, prices and links of a page, sent inside the page itself. Search engines read them at
 // once, and a visitor on a slow phone sees them until the app is ready and draws the full page.
@@ -50,10 +51,10 @@ ${features.length ? `<h2 class="font-bold text-white">ویژگی‌ها و مز�
 <div class="inana-rich text-sm text-slate-300">${description}</div></div></div>`);
 }
 
-export interface BodyData { products: Product[] | null; collections?: CollectionInfo[] }
+export interface BodyData { products: Product[] | null; collections?: CollectionInfo[]; posts?: BlogPost[] | null }
 
 /** The content of a page for the app's container, or '' for pages that have none prepared. */
-export function pageBody(path: string, { products, collections = [] }: BodyData): string {
+export function pageBody(path: string, { products, collections = [], posts }: BodyData): string {
   if (path === '/') {
     return shell(`<h1 dir="ltr" class="text-center font-serif-brand text-[clamp(26px,7vw,52px)] font-bold uppercase leading-none tracking-[0.22em] gold-gradient-text">INANA GOLD</h1>
 <p class="mt-4 mb-6 text-center text-base font-medium text-[#F5E8C7]">گالری اینانا برای زنان توانا</p>${categoryLinks(products)}${
@@ -61,6 +62,16 @@ export function pageBody(path: string, { products, collections = [] }: BodyData)
   }
   if (path === '/shop') {
     return shell(heading('ویترین زیورآلات اینانا', 'مجموعه‌ای از زیورآلات طلا با قیمت روز و مرواریدهای منتخب با قیمت ثابت.') + cards(shownProducts(products || [])) + categoryLinks(products));
+  }
+  if (path === '/blog') return posts?.length ? shell(blogHeadingHtml + blogCardsHtml(posts.map(blogCard))) : '';
+  const slug = blogSlugOf(path);
+  if (slug) {
+    const post = posts?.find(item => item.slug === slug);
+    if (!post) return '';
+    const related = post.productIds.map(id => products?.find(product => product.id === id)).filter((product): product is Product => Boolean(product));
+    const more = (posts || []).filter(other => other.id !== post.id).slice(0, 3);
+    const title = (text: string) => `<h2 class="mt-12 mb-4 text-lg sm:text-xl font-extrabold text-white">${text}</h2>`;
+    return shell(articleHtml(post) + (related.length ? title('محصولات مرتبط') + cards(related) : '') + (more.length ? title('مطالب دیگر') + blogCardsHtml(more.map(blogCard), 'h3') : ''));
   }
   const category: CategoryPage | undefined = categoryPageByPath(path);
   if (category) return shell(heading(category.heading, category.intro) + cards(shownProducts(products || [], category.category)) + categoryLinks(products));
