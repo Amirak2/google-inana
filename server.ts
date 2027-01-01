@@ -14,6 +14,7 @@ import { createNotifications } from './server/notifications';
 
 import crypto from 'crypto';
 
+import { applyProductTexts, PRODUCT_TEXTS_20270101 } from './server/productTexts';
 import { RETIRED_COLLECTION_NAMES, INITIAL_COLLECTIONS, INITIAL_PRODUCTS, PEARL_PRODUCTS, PEARL_GOLD_PRODUCTS, LETTER_PRODUCTS, SEA_PRODUCTS, UNCOLLECTED_GOLD_PRODUCTS, GUIDING_STAR_PRODUCT_ID, GUIDING_STAR_PHOTOS, BULLION_COLLECTION, BULLION_PRODUCTS } from './src/data/seedData';
 import { GoldHistoryPoint, GoldPriceData, Order, OtherMarketsData, PricingSettings, Product, SystemLogModule, SEASONAL_THEMES } from './src/types';
 import { calculateProductPrice, DEFAULT_SETTINGS, isTokenikoMarkupPercent } from './src/utils/pricingEngine';
@@ -457,6 +458,7 @@ const gBracelet = store.get('products', 'pearl-gold-a7-g');
 if (gBracelet?.images?.length === 1 && gBracelet.images[0] === '/products/pearls/a7-g-bracelet-white.webp') {
   store.set('products', gBracelet.id, { ...gBracelet, images: ['/products/pearls/a7-g-bracelet-white-v2.webp'] });
 }
+applyProductTexts(store, 'productTexts20270101V1', PRODUCT_TEXTS_20270101);
 let pricingSettings: PricingSettings = {
   ...(store.get('settings', 'pricing') || DEFAULT_SETTINGS),
   taxPercent: 0,
