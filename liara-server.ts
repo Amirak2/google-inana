@@ -10,11 +10,12 @@ import { imageWidth, optimizeImage } from './server/imageOptimizer';
 import { configureTrustedProxy, normalizeClientIp } from './server/clientIp';
 import { runPostgresRequest } from './server/postgresRequest';
 import { securityHeaders } from './server/securityHeaders';
-import { categoryRedirect, renderPage, resolvePage, robotsTxt, sitemapXml, startTags } from './server/pageMeta';
+import { blogRedirect, categoryRedirect, renderPage, resolvePage, robotsTxt, sitemapXml, startTags } from './server/pageMeta';
 import { pageBody } from './server/pageBody';
 import { buildSiteRoute, parseSiteRoute } from './src/utils/siteRoutes';
 import { compressResponses } from './server/compression';
 import type { StartData } from './src/utils/startData';
+import type { BlogPost } from './src/utils/blog';
 import { startGoldScheduler } from './server/goldScheduler';
 import { startSmsScheduler } from './server/smsOutbox';
 import { PEARL_PRODUCTS, PEARL_GOLD_PRODUCTS, LETTER_PRODUCTS, SEA_PRODUCTS, UNCOLLECTED_GOLD_PRODUCTS, BULLION_PRODUCTS, GUIDING_STAR_PHOTOS } from './src/data/seedData';
@@ -136,8 +137,8 @@ app.get(['/products/pearls/:filename', '/products/letters/:filename', '/products
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const clientDir = path.join(currentDir, 'client');
 
-async function publicApi(apiPath: string): Promise<any> {
-  const request = new Request(`http://internal${apiPath}`);
+async function publicApi(apiPath: string, query = ''): Promise<any> {
+  const request = new Request(`http://internal${apiPath}${query}`);
   const response = await runPostgresRequest('GET', apiPath, { ...process.env, NODE_ENV: 'production' },
     (snapshot, requestEnv) => createApp(snapshot, requestEnv).fetch(request.clone(), { clientIp: 'internal' }));
   if (!response.ok) throw new Error(`${apiPath} unavailable`);
@@ -156,6 +157,18 @@ function startData(): StartData | null {
       .finally(() => { startRefresh = null; });
   }
   return startCache?.data || null;
+}
+
+// Published articles, kept like the catalog: a copy for a minute, and the last one if the database is away.
+let blogCache: { at: number; posts: BlogPost[] } | null = null;
+let blogRefresh: Promise<BlogPost[] | null> | null = null;
+async function publicPosts(maxAge = 60_000): Promise<BlogPost[] | null> {
+  if (blogCache && Date.now() - blogCache.at < maxAge) return blogCache.posts;
+  blogRefresh ??= publicApi('/api/blog', '?full=1')
+    .then(posts => { blogCache = { at: Date.now(), posts }; return blogCache.posts; })
+    .catch(error => { console.error('Articles for pages failed', error); return blogCache?.posts || null; })
+    .finally(() => { blogRefresh = null; });
+  return blogRefresh;
 }
 
 // The public catalog as the API returns it (with today's prices), kept for a minute so
@@ -184,9 +197,9 @@ async function readCatalog(): Promise<any[] | null> {
 
 app.get('/robots.txt', (_req, res) => { res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(robotsTxt()); });
 app.get('/sitemap.xml', async (_req, res) => {
-  const products = await publicCatalog();
-  if (!products) { res.sendStatus(503); return; }
-  res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(sitemapXml(products));
+  const [products, posts] = await Promise.all([publicCatalog(), publicPosts()]);
+  if (!products || !posts) { res.sendStatus(503); return; }
+  res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(sitemapXml(products, posts));
 });
 
 // Built files carry a fingerprint in their names, so a browser may keep them for good.
@@ -205,20 +218,31 @@ app.get('*', async (req, res) => {
     const moved = categoryRedirect(req.path, address.searchParams);
     if (moved) { res.redirect(301, moved); return; }
     const pagePath = req.path.replace(/\/+$/, '') || '/';
-    const needsCatalog = /^\/(shop|product)(\/|$)/.test(pagePath);
+    const inBlog = /^\/blog(\/|$)/.test(pagePath);
+    const needsCatalog = /^\/(shop|product|blog)\/|^\/shop$/.test(pagePath);
     // The home page never waits for the catalog; it takes the copy at hand.
     if (pagePath === '/') void publicCatalog();
     let products = needsCatalog ? await publicCatalog(true) : catalogCache?.products || null;
-    let meta = resolvePage(pagePath, products);
+    // Only the blog waits for the articles; other pages just need to know whether there are any.
+    if (!inBlog) void publicPosts();
+    let posts = inBlog ? await publicPosts() : blogCache?.posts || null;
+    let meta = resolvePage(pagePath, products, posts);
+    // An article published a moment ago may be missing from the copy.
+    if (meta.status === 404 && inBlog) {
+      posts = await publicPosts(5_000);
+      meta = resolvePage(pagePath, products, posts);
+    }
+    const movedArticle = blogRedirect(pagePath, posts);
+    if (movedArticle) { res.redirect(301, movedArticle); return; }
     // A product added a moment ago may be missing from an older copy.
     if (meta.status === 404 && pagePath.startsWith('/product/')) {
       products = await publicCatalog();
       meta = resolvePage(pagePath, products);
     }
-    const start = startData() || {};
+    const start: StartData = { ...startData(), hasArticles: Boolean(posts?.length) };
     // The prepared list is the whole category, so a filtered address starts without it.
     const filtered = pagePath.startsWith('/shop') && buildSiteRoute(parseSiteRoute(pagePath, address.search)) !== pagePath;
-    const body = meta.status === 200 && !filtered ? pageBody(pagePath, { products, collections: start.collections }) : '';
+    const body = meta.status === 200 && !filtered ? pageBody(pagePath, { products, collections: start.collections, posts }) : '';
     res.status(meta.status).type('text/html').set('Cache-Control', 'no-cache').send(renderPage(pageTemplate, meta, startTags(pagePath, start, products || []), body));
   } catch (error) {
     console.error('Page render failed', error);
@@ -230,5 +254,6 @@ const port = Number(process.env.PORT || 3000);
 app.listen(port, '0.0.0.0', () => console.log(`INANA GOLD listening on port ${port}`));
 startData();
 void publicCatalog();
+void publicPosts();
 startGoldScheduler(process.env);
 startSmsScheduler(process.env);

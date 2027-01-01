@@ -1,7 +1,7 @@
 import type { CollectionInfo, PricingSettings } from '../types';
 
 export const START_DATA_ID = 'inana-start';
-export interface StartData { collections?: CollectionInfo[]; settings?: Partial<PricingSettings> }
+export interface StartData { collections?: CollectionInfo[]; settings?: Partial<PricingSettings>; hasArticles?: boolean }
 
 /** The product list or product the server already drew in this page. The app keeps showing it while
  * its own copy of the products loads, so nothing blinks out and back. */
@@ -19,6 +19,7 @@ export function readStartData(): StartData {
     const data = JSON.parse(document.getElementById(START_DATA_ID)?.textContent || '{}');
     return {
       collections: Array.isArray(data.collections) ? data.collections : undefined,
+      ...(data.hasArticles === true ? { hasArticles: true } : {}),
       settings: data.settings && typeof data.settings === 'object' ? data.settings : undefined,
     };
   } catch {

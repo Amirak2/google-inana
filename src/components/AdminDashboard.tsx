@@ -10,6 +10,7 @@ import { normalizeOrderStatus, orderStatusOptions, isApprovedOrderStatus, canTra
 import React, { useState, useEffect, useRef } from 'react';
 import { readAdminTab, saveSessionValue, type AdminTab } from '../utils/navigationState';
 import {
+  BookOpen,
   Sliders,
   TrendingUp,
   Package,
@@ -63,6 +64,7 @@ import { formatToman, formatWeight, toPersianDigits } from '../utils/persianForm
 import { calculateProductPrice, calculateCustomGoldQuotation, DEFAULT_TOKENIKO_MARKUP_PERCENT, isTokenikoMarkupPercent } from '../utils/pricingEngine';
 import { SystemLogsViewer } from './SystemLogsViewer';
 import { AdminCollections } from './AdminCollections';
+import { AdminBlog } from './AdminBlog';
 import { AdminAppearance } from './AdminAppearance';
 import { DigipayLogo } from './DigipayLogo';
 import { TokenikoBarPicker } from './TokenikoBarPicker';
@@ -698,6 +700,7 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
     { id: 'accounting', label: 'حسابداری و سود', icon: CreditCard },
     { id: 'products', label: 'مدیریت کل محصولات', icon: Package },
     { id: 'collections', label: 'کالکشن‌ها', icon: Layers },
+    { id: 'blog', label: 'بلاگ', icon: BookOpen },
     { id: 'appearance', label: 'ظاهر سایت', icon: Sparkles },
     { id: 'users', label: 'کاربران', icon: Users },
     { id: 'direct-pricing', label: 'تنظیم مستقیم اجرت و سود طلا', icon: Percent },
@@ -775,6 +778,7 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
         {/* TAB 1: DIRECT SINGLE-PRODUCT MAKING CHARGE & PROFIT CONFIGURATOR (MAIN) */}
         {/* ========================================================================= */}
         {activeAdminTab === 'accounting' && <AccountingDashboard />}
+        {activeAdminTab === 'blog' && <AdminBlog />}
         {activeAdminTab === 'appearance' && <AdminAppearance />}
         {activeAdminTab === 'collections' && <AdminCollections onAddBar={startAddBar} onEditProduct={startEditProduct} />}
         {activeAdminTab === 'direct-pricing' && (

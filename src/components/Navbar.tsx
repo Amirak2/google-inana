@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
+  BookOpen,
   ShoppingBag,
   Heart,
   Search,
@@ -38,6 +39,7 @@ export const Navbar: React.FC = () => {
     setSearchQuery,
     openCatalog,
     settings,
+    showBlog,
   } = useGoldStore();
 
   const { currentUser, userProfile, isAdmin, isPartner, openAuthModal, logout } = useAuth();
@@ -62,6 +64,7 @@ export const Navbar: React.FC = () => {
     { id: 'shop', label: 'ویترین طلا', icon: Layers },
     { id: 'gold-price', label: 'نرخ لحظه‌ای طلا', icon: TrendingUp },
     { id: 'collections', label: 'کالکشن‌ها', icon: Layers },
+    ...(showBlog ? [{ id: 'blog', label: 'بلاگ', icon: BookOpen }] : []),
     { id: 'about', label: 'درباره اینانا', icon: Info },
     { id: 'contact', label: 'تماس و پشتیبانی', icon: Phone },
   ];
@@ -219,7 +222,7 @@ export const Navbar: React.FC = () => {
             </div>
 
             {/* Desktop Navigation Links */}
-            <nav className="hidden lg:flex items-center gap-6">
+            <nav className="hidden lg:flex items-center gap-3 xl:gap-6">
               {navLinks.map((link) => {
                 const isActive = activeTab === link.id;
                 return (
@@ -227,7 +230,7 @@ export const Navbar: React.FC = () => {
                     key={link.id}
                     href={PAGE_PATHS[link.id]}
                     onClick={event => handleNavLink(event, link.id)}
-                    className={`relative py-2 text-sm font-medium transition-colors duration-300 ${
+                    className={`relative py-2 text-xs xl:text-sm font-medium transition-colors duration-300 ${
                       isActive ? 'text-[#F5E8C7] font-bold' : 'text-slate-300 hover:text-[#D4AF37]'
                     }`}
                   >

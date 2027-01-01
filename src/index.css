@@ -288,3 +288,6 @@
 html[data-theme="light"] .inana-rich h2 { color: #7A5A0C; }
 html[data-theme="light"] .inana-rich h3 { color: #1F1A12; }
 html[data-theme="light"] .inana-rich a { color: #7A5A0C; }
+
+/* Blog: a title reached from the article's table of contents stays clear of the fixed header. */
+.inana-article h2[id] { scroll-margin-top: 8.5rem; }

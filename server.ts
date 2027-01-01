@@ -37,6 +37,8 @@ import { defaultLockColor, isLockColor, offersLockColor } from './src/utils/lock
 import { cleanFeatures } from './src/utils/productFeatures';
 import { MAX_DESCRIPTION_LENGTH } from './src/utils/richText';
 import { CollectionError, createCollections } from './server/collections';
+import { BlogError, createBlog, postAt } from './server/blog';
+import { blogCard } from './src/utils/blog';
 import { getTokenikoSnapshot, tokenikoRelayUrl, type TokenikoBar } from './server/tokenikoPrices';
 import { PARTNER_GROUPS, RATE_INFO, PartnerQuoteError, barFromRequest, quoteFromRequest } from './server/partnerCalculator';
 import { partnerLivePrices } from './server/partnerLivePrices';
@@ -1497,6 +1499,34 @@ app.put('/api/admin/collections/:id', requireAdminAuth, collectionAction(req => 
   return result;
 }, 'ویرایش کالکشن توسط مدیر'));
 app.delete('/api/admin/collections/:id', requireAdminAuth, collectionAction(req => { collections.remove(String(req.params.id), productsList); return { success: true }; }, 'حذف کالکشن توسط مدیر'));
+
+// Blog: visitors read published articles; drafts are only in the admin's own list.
+const blog = createBlog(store);
+app.get('/api/blog', (req: Request, res: Response) => {
+  const posts = blog.published();
+  // The server reads whole articles once to write them into pages and the sitemap.
+  res.json(req.query.full === '1' ? posts : posts.map(blogCard));
+});
+app.get('/api/blog/:slug', (req: Request, res: Response) => {
+  const posts = blog.published();
+  const post = postAt(posts, String(req.params.slug));
+  if (!post) { res.status(404).json({ error: 'مقاله پیدا نشد.' }); return; }
+  res.json({ post, more: posts.filter(other => other.id !== post.id).slice(0, 3).map(blogCard) });
+});
+const blogAction = (action: (req: AuthenticatedRequest) => unknown, log: string) => (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const result = action(req);
+    logger.security('ADMIN', log, { admin: req.user?.email, postId: req.params.id });
+    res.json(result);
+  } catch (error: any) {
+    if (error instanceof BlogError) { res.status(error.status).json({ error: error.message }); return; }
+    throw error;
+  }
+};
+app.get('/api/admin/blog', requireAdminAuth, (_req: Request, res: Response) => { res.json(blog.all()); });
+app.post('/api/admin/blog', requireAdminAuth, blogAction(req => blog.add(req.body || {}), 'افزودن مقاله توسط مدیر'));
+app.put('/api/admin/blog/:id', requireAdminAuth, blogAction(req => blog.update(String(req.params.id), req.body || {}), 'ویرایش مقاله توسط مدیر'));
+app.delete('/api/admin/blog/:id', requireAdminAuth, blogAction(req => blog.remove(String(req.params.id)), 'حذف مقاله توسط مدیر'));
 
 // 5. Settings
 app.get('/api/settings', (_req: Request, res: Response) => {
