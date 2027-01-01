@@ -34,6 +34,7 @@ import { createLogger } from './server/logger';
 import { createDb } from './server/db';
 import { defaultLockColor, isLockColor, offersLockColor } from './src/utils/lockColor';
 import { cleanFeatures } from './src/utils/productFeatures';
+import { MAX_DESCRIPTION_LENGTH } from './src/utils/richText';
 import { CollectionError, createCollections } from './server/collections';
 import { getTokenikoSnapshot, tokenikoRelayUrl, type TokenikoBar } from './server/tokenikoPrices';
 import { PARTNER_GROUPS, RATE_INFO, PartnerQuoteError, barFromRequest, quoteFromRequest } from './server/partnerCalculator';
@@ -1204,6 +1205,10 @@ app.post('/api/admin/products', requireAdminAuth, async (req: AuthenticatedReque
     return;
   }
 
+  if (String(req.body.description ?? '').length > MAX_DESCRIPTION_LENGTH) {
+    res.status(400).json({ error: 'توضیحات محصول خیلی بلند است؛ حداکثر ۱۰٬۰۰۰ نویسه.' }); return;
+  }
+
   const newProduct: Product = {
     id: `ina-prod-${Date.now()}`,
     title: titleVal.value,
@@ -1223,7 +1228,7 @@ app.post('/api/admin/products', requireAdminAuth, async (req: AuthenticatedReque
     images: Array.isArray(req.body.images) && req.body.images.length > 0 ? req.body.images.slice(0, MAX_PRODUCT_PHOTOS) : [
       'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=800&q=85',
     ],
-    description: req.body.description ? String(req.body.description).slice(0, 2000) : isFixedPrice ? 'توضیحات محصول مرواریدی' : 'توضیحات محصول طلای لوکس اینانا',
+    description: req.body.description ? String(req.body.description) : isFixedPrice ? 'توضیحات محصول مرواریدی' : 'توضیحات محصول طلای لوکس اینانا',
     features: cleanFeatures(req.body.features),
     dimensions: req.body.dimensions ? String(req.body.dimensions).slice(0, 100) : 'استاندارد',
     sku: req.body.sku ? String(req.body.sku).trim().slice(0, 50) : `INA-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -1316,6 +1321,10 @@ app.put('/api/admin/products/:id', requireAdminAuth, async (req: AuthenticatedRe
     }
   }
 
+  if (String(req.body.description ?? '').length > MAX_DESCRIPTION_LENGTH) {
+    res.status(400).json({ error: 'توضیحات محصول خیلی بلند است؛ حداکثر ۱۰٬۰۰۰ نویسه.' }); return;
+  }
+
   const { expectedStock: _expectedStock, tokenikoQuote: _tokenikoQuote, tokenikoId: _tokenikoId, ...updates } = req.body;
   productsList[index] = {
     ...productsList[index],
@@ -1344,6 +1353,7 @@ app.put('/api/admin/products/:id', requireAdminAuth, async (req: AuthenticatedRe
         ? Math.min(90, Math.max(0, Number(req.body.discountPercent)))
         : productsList[index].discountPercent,
     stock: req.body.stock !== undefined ? Math.max(0, Number(req.body.stock)) : productsList[index].stock,
+    description: req.body.description !== undefined ? String(req.body.description ?? '') : productsList[index].description,
     features: req.body.features !== undefined ? cleanFeatures(req.body.features) : productsList[index].features,
     ...(bar ? tokenikoProductFields(bar) : {}),
   };

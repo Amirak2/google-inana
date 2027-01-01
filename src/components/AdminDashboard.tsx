@@ -1,6 +1,7 @@
 import { AdminProductGallery } from './AdminProductGallery';
 import { AccountingDashboard } from './AccountingDashboard';
 import { AdminUsers } from './AdminUsers';
+import { RichTextEditor } from './RichTextEditor';
 import { useAdminDraft } from '../hooks/useAdminDraft';
 import { cleanFeatures } from '../utils/productFeatures';
 import { changedProductFields, numberOrDefault } from '../utils/adminProductForm';
@@ -1594,14 +1595,12 @@ ${calcDiscount > 0 ? `تخفیف ویژه اختصاصی: ${calcDiscount}٪ (${f
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 font-semibold mb-1">توضیحات معرفی محصول:</label>
-                  <textarea
-                    rows={2}
+                  <span id="admin-product-description" className="block text-slate-300 font-semibold mb-1">توضیحات معرفی محصول:</span>
+                  <RichTextEditor
+                    labelId="admin-product-description"
+                    disabled={savingProductForm}
                     value={productForm.description || ''}
-                    onChange={(e) =>
-                      setProductForm({ ...productForm, description: e.target.value })
-                    }
-                    className="w-full bg-[#060B14] border border-slate-700 focus:border-[#D4AF37] rounded-xl px-3.5 py-2 text-white outline-none resize-none"
+                    onChange={description => setProductForm(previous => ({ ...previous, description }))}
                   />
                 </div>
 

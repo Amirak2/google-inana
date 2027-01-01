@@ -271,3 +271,20 @@
   .inana-snowfall { display: none; }
   .inana-xmas-lights, .inana-xmas-swing { animation: none; }
 }
+
+/* Product descriptions: one fixed look for titles, subtitles, lists and links, shared by the
+   product page and the admin editor, so sizes never need to be set by hand. */
+.inana-rich { line-height: 2; overflow-wrap: anywhere; }
+.inana-rich h2 { font-size: 1.25rem; line-height: 1.8; font-weight: 800; color: #F3E5AB; margin: 1.25rem 0 0.4rem; }
+.inana-rich h3 { font-size: 1.05rem; line-height: 1.8; font-weight: 700; color: #FFFFFF; margin: 0.9rem 0 0.25rem; }
+.inana-rich > :first-child { margin-top: 0; }
+.inana-rich b, .inana-rich strong { font-weight: 800; }
+.inana-rich ul { list-style: disc; padding-inline-start: 1.4rem; margin: 0.35rem 0; }
+.inana-rich li::marker { color: #D4AF37; }
+.inana-rich a { color: #E6CA65; text-decoration: underline; text-underline-offset: 4px; }
+.inana-rich-editor { position: relative; }
+.inana-rich-editor span { font: inherit !important; color: inherit !important; background: none !important; }
+.inana-rich-editor[data-empty="true"]:not(:has(h2, h3, li))::before { content: attr(data-placeholder); position: absolute; opacity: 0.45; pointer-events: none; }
+html[data-theme="light"] .inana-rich h2 { color: #7A5A0C; }
+html[data-theme="light"] .inana-rich h3 { color: #1F1A12; }
+html[data-theme="light"] .inana-rich a { color: #7A5A0C; }
